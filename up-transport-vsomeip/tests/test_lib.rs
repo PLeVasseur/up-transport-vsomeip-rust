@@ -11,16 +11,19 @@
  * SPDX-License-Identifier: Apache-2.0
  ********************************************************************************/
 
+//! Shared tracing initialization and diagnostic listener for native transport tests.
 use std::sync::Once;
 use up_rust::{UListener, UMessage};
 
 static INIT: Once = Once::new();
+/// Initializes the test tracing subscriber once per process.
 pub fn before_test() {
     INIT.call_once(|| {
         let _ = tracing_subscriber::fmt::try_init();
     });
 }
 
+/// Prints each received message for native test diagnostics.
 pub struct PrintingListener;
 #[async_trait::async_trait]
 impl UListener for PrintingListener {

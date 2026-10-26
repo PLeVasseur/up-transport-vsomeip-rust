@@ -27,6 +27,9 @@ readme = "../README.md"
 default = ["bundled"]
 bundled = ["vsomeip-sys/bundled"]
 
+[lints.rust]
+missing_docs = "deny"
+
 [dependencies]
 async-trait = { version = "0.1" }
 bimap = { version = "0.6.3" }
@@ -39,7 +42,7 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0" }
 tempfile = "3.27"
 tokio = { version = "1.53.1", features = ["rt-multi-thread", "sync", "time"] }
-up-rust = { version = "0.9.0" }
+up-rust = { version = "=0.10.0-SNAPSHOT", git = "https://github.com/PLeVasseur/up-rust.git", rev = "cae0c55d19098a498ac6629d94c4cbcede66caae", default-features = false, features = ["communication"] }
 vsomeip-proc-macro = { workspace = true }
 vsomeip-sys = { workspace = true }
 

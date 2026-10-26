@@ -20,6 +20,7 @@ use std::path::Path;
 use tracing::error;
 use up_rust::{UCode, UStatus};
 
+/// Native service/instance identity read from a vSomeIP configuration file.
 #[derive(Debug, Deserialize, Serialize)]
 pub struct ServiceConfig {
     #[serde(deserialize_with = "deserialize_hex_u16")]
@@ -28,6 +29,7 @@ pub struct ServiceConfig {
     pub(crate) instance: InstanceId,
 }
 
+/// Native application name and client identifier used when creating a transport.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct VsomeipApplicationConfig {
     pub(crate) name: String,
@@ -36,6 +38,7 @@ pub struct VsomeipApplicationConfig {
 }
 
 impl VsomeipApplicationConfig {
+    /// Stores the supplied native application name and client ID without additional validation.
     pub fn new(name: &str, id: ClientId) -> Self {
         // TODO: - PELE - Add validation that we have supplied a valid application_name
         // and application_id according to vsomeip spec
@@ -78,7 +81,7 @@ fn read_json_file(file_path: &Path) -> Result<Value, serde_json::Error> {
 pub(crate) fn extract_application(file_path: &Path) -> Result<VsomeipApplicationConfig, UStatus> {
     let json_data = read_json_file(file_path).map_err(|e| {
         UStatus::fail_with_code(
-            UCode::INVALID_ARGUMENT,
+            UCode::InvalidArgument,
             format!("Failed to read JSON File: {e}"),
         )
     })?;
@@ -88,20 +91,20 @@ pub(crate) fn extract_application(file_path: &Path) -> Result<VsomeipApplication
         .and_then(|v| v.as_array())
         .ok_or_else(|| {
             UStatus::fail_with_code(
-                UCode::INVALID_ARGUMENT,
+                UCode::InvalidArgument,
                 format!("'applications' array is not Found: {:?}", file_path),
             )
         })?;
 
     if applications.is_empty() {
         return Err(UStatus::fail_with_code(
-            UCode::INVALID_ARGUMENT,
+            UCode::InvalidArgument,
             "applications array is Empty",
         ));
     }
 
     let app_config: VsomeipApplicationConfig = serde_json::from_value(applications[0].clone())
-        .map_err(|e| UStatus::fail_with_code(UCode::INVALID_ARGUMENT, format!(": {e}")))?;
+        .map_err(|e| UStatus::fail_with_code(UCode::InvalidArgument, format!(": {e}")))?;
 
     Ok(app_config)
 }
@@ -109,7 +112,7 @@ pub(crate) fn extract_application(file_path: &Path) -> Result<VsomeipApplication
 pub(crate) fn extract_services(file_path: &Path) -> Result<Vec<ServiceConfig>, UStatus> {
     let json_data = read_json_file(file_path).map_err(|e| {
         UStatus::fail_with_code(
-            UCode::INVALID_ARGUMENT,
+            UCode::InvalidArgument,
             format!("Failed to read JSON File: {e}"),
         )
     })?;
@@ -119,14 +122,14 @@ pub(crate) fn extract_services(file_path: &Path) -> Result<Vec<ServiceConfig>, U
         .and_then(|v| v.as_array())
         .ok_or_else(|| {
             UStatus::fail_with_code(
-                UCode::INVALID_ARGUMENT,
+                UCode::InvalidArgument,
                 format!("'services' Array is not Found : {:?}", file_path),
             )
         })?;
 
     if services.is_empty() {
         return Err(UStatus::fail_with_code(
-            UCode::INVALID_ARGUMENT,
+            UCode::InvalidArgument,
             "services array is Empty",
         ));
     }
@@ -134,7 +137,7 @@ pub(crate) fn extract_services(file_path: &Path) -> Result<Vec<ServiceConfig>, U
     let service_configs: Vec<ServiceConfig> = serde_json::from_value(services.clone().into())
         .map_err(|e| {
             UStatus::fail_with_code(
-                UCode::INVALID_ARGUMENT,
+                UCode::InvalidArgument,
                 format!("Failed to change service: {e}"),
             )
         })?;
