@@ -1,3 +1,4 @@
+//! Offer a native SOME/IP service and inspect request payloads through message wrappers.
 use cxx::{let_cxx_string, SharedPtr};
 use std::thread;
 use std::thread::sleep;

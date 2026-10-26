@@ -11,6 +11,7 @@
  * SPDX-License-Identifier: Apache-2.0
  ********************************************************************************/
 
+//! Locate or build vSomeIP and generate the Rust/C++ bridge bindings.
 use std::env;
 use std::path::PathBuf;
 

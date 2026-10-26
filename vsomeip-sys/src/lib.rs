@@ -11,14 +11,23 @@
  * SPDX-License-Identifier: Apache-2.0
  ********************************************************************************/
 
+//! Native vSomeIP declarations, callback wrappers and Rust/C++ ownership glue.
+//!
+//! Generated declarations follow the installed C++ API. Handwritten Rust wrappers
+//! document their additional nullability, registration and ownership contracts.
 #![allow(unused_attributes)]
 
 mod cxx_bridge;
 
-use autocxx::prelude::*;
-
-// using autocxx to generate Rust bindings for all these
-include_cpp! {
+// This scope contains only the foreign declaration generator. Rust wrappers and
+// callback implementations stay outside it under the crate's documentation denial.
+#[expect(
+    missing_docs,
+    reason = "autocxx-generated native declarations are documented by the owning C++ API"
+)]
+mod generated {
+    use autocxx::prelude::*;
+    include_cpp! {
     #include "vsomeip/vsomeip.hpp"
     #include "runtime_wrapper.h"
     #include "application_wrapper.h"
@@ -52,8 +61,14 @@ include_cpp! {
     generate!("glue::make_payload_wrapper")
     generate!("glue::set_payload_raw")
     generate!("glue::get_payload_raw")
-    generate!("glue::create_payload_wrapper")
+        generate!("glue::create_payload_wrapper")
+    }
+    pub(super) use self::ffi::{glue, vsomeip_v3};
 }
+
+// Preserve the internal paths used by the handwritten wrappers; Autocxx's own
+// ffi module is private, while the native type namespaces are re-exportable.
+use generated as ffi;
 
 mod extern_callback_wrappers;
 mod glue_additions;
@@ -62,6 +77,7 @@ mod unsafe_fns {
     pub use crate::ffi::glue::upcast;
 }
 
+/// Native vSomeIP types and constants, with Rust display implementations for message/state enums.
 pub mod vsomeip {
     pub use crate::ffi::vsomeip_v3::*;
     impl core::fmt::Display for state_type_e {
@@ -93,6 +109,7 @@ pub mod vsomeip {
     }
 }
 
+/// Callback wrappers and application/message/payload helpers over native vSomeIP objects.
 pub mod glue {
     pub use crate::extern_callback_wrappers::*;
     pub use crate::ffi::glue::{

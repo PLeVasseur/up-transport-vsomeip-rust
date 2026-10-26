@@ -129,6 +129,18 @@ pub mod handler_registration {
             _is_selective: bool,
         );
 
+        type subscription_handler_fn_ptr =
+            crate::extern_callback_wrappers::SubscriptionHandlerFnPtr;
+
+        /// Registers a provider-side callback for subscription changes.
+        pub unsafe fn register_subscription_handler_fn_ptr(
+            _application_wrapper: *mut ApplicationWrapper,
+            _service: u16,
+            _instance: u16,
+            _eventgroup: u16,
+            _fn_ptr_handler: subscription_handler_fn_ptr,
+        );
+
         type state_handler_fn_ptr = crate::extern_callback_wrappers::AvailableStateHandlerFnPtr;
 
         pub unsafe fn register_state_handler_fn_ptr(
@@ -153,8 +165,11 @@ mod autocxx_failed {
         #[allow(clippy::missing_safety_doc)]
         pub(crate) unsafe fn set_data(self: Pin<&mut payload>, _data: *const u8, _length: u32);
 
+        /// Returns the native payload data pointer, borrowed from the retained payload object.
+        /// Dereferencing requires its current length and an unchanged live backing allocation.
         pub fn get_data(self: &payload) -> *const u8;
 
+        /// Returns the native payload's current visible byte length.
         pub fn get_length(self: &payload) -> u32;
     }
 }

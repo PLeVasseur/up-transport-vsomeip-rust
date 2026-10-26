@@ -32,6 +32,9 @@ bundled = ["cmake"]
 ssl = ["openssl-sys"]
 vendored-ssl = ["bundled", "ssl", "openssl-sys/vendored"]
 
+[lints.rust]
+missing_docs = "deny"
+
 [dependencies]
 autocxx = { version = "0.30.0" }
 cxx = { workspace = true }

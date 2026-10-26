@@ -1,3 +1,4 @@
+//! Publish native SOME/IP events through the application's payload wrappers.
 use cxx::let_cxx_string;
 use std::thread;
 use std::thread::sleep;

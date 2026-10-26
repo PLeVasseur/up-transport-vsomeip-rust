@@ -1,11 +1,11 @@
 use crate::cxx_bridge::handler_registration::{
     offer_single_event, register_availability_handler_fn_ptr, register_message_handler_fn_ptr,
-    register_state_handler_fn_ptr, register_subscription_status_handler_fn_ptr,
-    request_single_event,
+    register_state_handler_fn_ptr, register_subscription_handler_fn_ptr,
+    register_subscription_status_handler_fn_ptr, request_single_event,
 };
 use crate::extern_callback_wrappers::{
     AvailabilityHandlerFnPtr, AvailableStateHandlerFnPtr, MessageHandlerFnPtr,
-    SubscriptionStatusHandlerFnPtr,
+    SubscriptionHandlerFnPtr, SubscriptionStatusHandlerFnPtr,
 };
 use crate::ffi::glue::make_application_wrapper as make_application_wrapper_possible;
 use crate::ffi::glue::{get_payload_raw, set_payload_raw};
@@ -19,6 +19,7 @@ use std::slice;
 use tracing::{error, trace};
 use vsomeip::{message, message_base};
 
+/// Wraps a non-null native application pointer, returning `None` for a null pointer.
 pub fn make_application_wrapper(
     app_shared_ptr: SharedPtr<vsomeip::application>,
 ) -> Option<UniquePtr<ApplicationWrapper>> {
@@ -247,6 +248,28 @@ impl ApplicationWrapper {
         }
     }
 
+    /// Registers a provider-side handler for subscription state changes.
+    pub fn register_subscription_handler_fn_ptr_safe(
+        &self,
+        service: u16,
+        instance: u16,
+        eventgroup: u16,
+        fn_ptr_handler: SubscriptionHandlerFnPtr,
+    ) {
+        unsafe {
+            let application_wrapper_ptr =
+                self as *const ApplicationWrapper as *mut ApplicationWrapper;
+            register_subscription_handler_fn_ptr(
+                application_wrapper_ptr,
+                service,
+                instance,
+                eventgroup,
+                fn_ptr_handler,
+            );
+        }
+    }
+
+    /// Registers the supplied C ABI callback for native application state transitions.
     pub fn register_state_handler_fn_ptr_safe(&self, fn_ptr_handler: AvailableStateHandlerFnPtr) {
         unsafe {
             let application_wrapper_ptr =

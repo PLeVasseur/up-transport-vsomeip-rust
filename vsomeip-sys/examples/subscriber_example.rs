@@ -1,3 +1,4 @@
+//! Subscribe to native SOME/IP events and inspect payloads in a message callback.
 use cxx::{let_cxx_string, SharedPtr};
 use std::thread;
 use std::thread::{park, sleep};

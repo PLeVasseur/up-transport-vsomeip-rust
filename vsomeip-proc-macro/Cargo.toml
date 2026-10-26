@@ -29,6 +29,9 @@ readme = "README.md"
 [lib]
 proc-macro = true
 
+[lints.rust]
+missing_docs = "deny"
+
 [dependencies]
 proc-macro2 = "1.0.107"
 quote = "1.0.47"

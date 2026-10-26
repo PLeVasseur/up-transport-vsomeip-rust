@@ -1,3 +1,4 @@
+//! Send SOME/IP requests using the native application's message and payload wrappers.
 use cxx::let_cxx_string;
 use std::thread;
 use std::thread::sleep;
