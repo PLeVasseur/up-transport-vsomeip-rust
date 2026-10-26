@@ -31,10 +31,14 @@ This library leverages the [uProtocol Rust Language Library](https://github.com/
 ### Payload Encoding Convention
 
 SOME/IP carries payload bytes but no uProtocol payload-encoding identifier.
-`TransportConfig` therefore defines one assumed nonzero `PayloadEncoding` for a
+`TransportConfig` therefore defines one assumed `PayloadEncoding` for a
 transport. Incoming nonempty payloads receive that identity, and outgoing
 payload-bearing messages are rejected unless their declared identity matches.
 Payloadless messages remain identity-free.
+Received bytes use the SDK received-declaration path, preserving the exact
+configured identity even for reserved values. Outgoing relay validation compares
+that identity without applying producer-only origination restrictions. Ordinary
+message builders still enforce those restrictions for new messages.
 
 Use `UPTransportVsomeip::new_with_transport_config` or
 `UPTransportVsomeip::new_with_config_and_transport_config` when the convention

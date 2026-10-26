@@ -210,7 +210,9 @@ mod tests {
     fn matching_configured_encodings_are_accepted(id: u32) {
         let encoding = PayloadEncoding::from_id(id).unwrap();
         let message = UMessageBuilder::publish(topic())
-            .build_with_payload(Vec::<u8>::new(), encoding)
+            .build_with_payload(Vec::<u8>::new(), PayloadEncoding::RAW)
+            .unwrap()
+            .with_declared_payload_encoding(encoding)
             .unwrap();
         validate_payload_encoding_matches_assumption(&message, encoding).unwrap();
     }

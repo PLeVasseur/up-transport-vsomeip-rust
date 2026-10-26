@@ -12,6 +12,13 @@ contracts. The sys package owns native library discovery/build and Rust/C++ brid
 interfaces. The procedural macros generate fixed callback pools and identifier
 lookup bookkeeping in the consuming binding module.
 
+Incoming payload reconstruction stamps the exact configured encoding through
+the SDK received-declaration API, preserving opaque reserved identities and bytes.
+Outgoing relay validation compares that declaration with the configured convention;
+the SDK's producer-only rules govern originating new messages separately. Payload
+absence, zero-length wire interpretation and native request correlation keep their
+documented contracts.
+
 Callback-pool macro inputs specify a fixed count, rather than creating arbitrary
 callback symbols at runtime. Generated callbacks use the native types and handler
 registries supplied by their caller. The existing registry admission and ownership

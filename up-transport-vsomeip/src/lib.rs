@@ -138,6 +138,10 @@ pub struct TransportConfig {
 
 impl TransportConfig {
     /// Creates a config that assigns one payload identity to every SOME/IP payload.
+    ///
+    /// Incoming bytes receive this exact opaque declaration, including reserved
+    /// identities. Outgoing messages must match it; producer-only origination
+    /// rules remain a separate SDK construction policy.
     pub const fn new(assumed_payload_encoding: PayloadEncoding) -> Self {
         Self {
             assumed_payload_encoding,

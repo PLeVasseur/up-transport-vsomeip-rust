@@ -326,7 +326,9 @@ fn build_with_optional_payload<S: BuilderState>(
     assumed_payload_encoding: PayloadEncoding,
 ) -> Result<UMessage, UStatus> {
     match payload {
-        Some(bytes) => builder.build_with_payload(bytes, assumed_payload_encoding),
+        Some(bytes) => builder
+            .build_with_payload(bytes, PayloadEncoding::RAW)
+            .and_then(|message| message.with_declared_payload_encoding(assumed_payload_encoding)),
         None => builder.build(),
     }
     .map_err(|error| {
@@ -794,14 +796,16 @@ mod tests {
     #[test_case::test_case(0xF042; "private use")]
     fn incoming_present_empty_payload_receives_configured_identity(id: u32) {
         let encoding = PayloadEncoding::from_id(id).unwrap();
-        let message = build_with_optional_payload(
-            UMessageBuilder::publish(topic()),
-            Some(Vec::new()),
-            encoding,
-        )
-        .unwrap();
-        assert_eq!(message.payload().as_deref(), Some([].as_slice()));
-        assert_eq!(message.payload_encoding(), Some(encoding));
+        for bytes in [Vec::new(), vec![0xff, 0, 0xfe]] {
+            let message = build_with_optional_payload(
+                UMessageBuilder::publish(topic()),
+                Some(bytes.clone()),
+                encoding,
+            )
+            .unwrap();
+            assert_eq!(message.payload().as_deref(), Some(bytes.as_slice()));
+            assert_eq!(message.payload_encoding(), Some(encoding));
+        }
     }
 
     #[test]
