@@ -254,6 +254,22 @@ impl UPTransportVsomeip {
     }
 
     /// Creates a transport with explicit conventions for data not represented by SOME/IP.
+    ///
+    /// The peer must use the same payload encoding convention because SOME/IP
+    /// carries no such identifier. This example compiles the application-facing
+    /// construction without starting a native application during documentation tests.
+    ///
+    /// ```no_run
+    /// use up_rust::{PayloadEncoding, UUri};
+    /// use up_transport_vsomeip::{TransportConfig, UPTransportVsomeip, VsomeipApplicationConfig};
+    ///
+    /// let local = UUri::try_from_parts("vehicle", 0x1200, 1, 0).expect("valid local URI");
+    /// let peer = String::from("peer");
+    /// let application = VsomeipApplicationConfig::new("my_transport", 0x1200);
+    /// let transport = UPTransportVsomeip::new_with_transport_config(
+    ///     application, local, &peer, None, TransportConfig::new(PayloadEncoding::TEXT),
+    /// ).expect("native transport configuration");
+    /// ```
     pub fn new_with_transport_config(
         vsomeip_application_config: VsomeipApplicationConfig,
         uri: UUri,

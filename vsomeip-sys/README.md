@@ -48,6 +48,9 @@ VSOMEIP_INSTALL_PATH=/path/to/install/vsomeip
 ```
 
 if you wish to choose where to install vsomeip. You can after-the-fact move this to some desired location on your system.
+Bundled builds install into that selected directory. Use a separate installation
+directory when comparing a fresh bundled build with an existing native library;
+non-bundled builds instead consume the existing directory without installing there.
 
 In any case you should put `${VSOMEIP_INSTALL_PATH}/lib` in your `LD_LIBRARY_PATH`.
 

@@ -18,6 +18,32 @@ Outgoing relay validation compares that declaration with the configured conventi
 the SDK's producer-only rules govern originating new messages separately. Payload
 absence, zero-length wire interpretation and native request correlation keep their
 documented contracts.
+The transport's SDK dependency enables `communication`, including the core-service
+protobuf conversions needed by its role code. Native library discovery and callback
+ownership remain binding/sys responsibilities when the SDK dependency changes;
+they are not derived from a payload-encoding identifier.
+
+## Configure an explicit payload convention
+
+The constructor's API example is compile-checked on the supported Rust versions.
+It combines the SDK URI/encoding types with the binding's native application
+configuration. Native application startup is exercised by the integration suite.
+
+```rust
+use up_rust::{PayloadEncoding, UUri};
+use up_transport_vsomeip::{TransportConfig, UPTransportVsomeip, VsomeipApplicationConfig};
+
+let local = UUri::try_from_parts("vehicle", 0x1200, 1, 0).expect("valid local URI");
+let peer = String::from("peer");
+let application = VsomeipApplicationConfig::new("my_transport", 0x1200);
+let transport = UPTransportVsomeip::new_with_transport_config(
+    application, local, &peer, None, TransportConfig::new(PayloadEncoding::TEXT),
+).expect("native transport configuration");
+```
+
+The peer must select the same convention; the encoding identifier is not added
+to the SOME/IP wire header. This configuration does not alter client/session
+correlation or the binding's zero-length payload interpretation.
 
 Callback-pool macro inputs specify a fixed count, rather than creating arbitrary
 callback symbols at runtime. Generated callbacks use the native types and handler

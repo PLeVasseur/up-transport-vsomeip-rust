@@ -7,6 +7,12 @@ This crate implements the SOME/IP transport as specified in [uProtocol v1.6.0-al
 Public transport, macro and sys-package APIs use `missing_docs = "deny"`. See the
 [API and callback guide](docs/api-contract.md) for documentation ownership and the
 links between configuration, generated callbacks and native setup.
+The SDK revision in the transport manifest selects the shared message and
+communication APIs. Their feature boundaries are explicit; the binding retains
+its SOME/IP payload convention and request/client/session correlation described
+below and in the callback guide.
+The [explicit constructor example](docs/api-contract.md#configure-an-explicit-payload-convention)
+shows the shared SDK types and is also compile-checked in the API documentation.
 
 ### Building the Library
 
