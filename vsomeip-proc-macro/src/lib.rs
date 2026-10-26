@@ -157,12 +157,17 @@ pub fn generate_message_handler_extern_c_fns(input: TokenStream) -> TokenStream 
                     }
                 };
 
-                // Spawn shared_async_fn on the multi-threaded executor
-                runtime_handle.spawn(async move {
-                    trace!("Within spawned thread -- calling shared_async_fn");
-                    shared_async_fn(listener, umsg).await;
-                    trace!("Within spawned thread -- finished shared_async_fn");
-                });
+                // Complete this native callback before accepting its successor.
+                // Independent executor tasks can reverse consecutive callbacks,
+                // even when vSomeIP uses exactly one native dispatcher.
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    runtime_handle.block_on(async move {
+                        shared_async_fn(listener, umsg).await;
+                    });
+                }));
+                if result.is_err() {
+                    error!("Native message listener panicked; caught before crossing the C ABI");
+                }
             }
 
             async fn shared_async_fn(listener: Arc<dyn UListener>, umsg: UMessage) {
