@@ -85,3 +85,11 @@ The library contains the following modules:
 | Package   | [uProtocol spec](https://github.com/eclipse-uprotocol/uprotocol-spec) | Purpose |
 | :-------- | :-------------------------------------------------------------------- | :------ |
 | transport | [uP-L1 Specifications](https://github.com/eclipse-uprotocol/up-spec/blob/v1.6.0-alpha.7/up-l1/README.adoc) | Implementation of the `UTransport` trait used for bidirectional point-2-point communication between uEntities.
+
+### Native shutdown ownership
+
+The host application owns SIGINT/SIGTERM and completes native resource teardown.
+Bundled builds disable native process signal handling. A supplied vSomeIP
+installation must also use `ENABLE_SIGNAL_HANDLING=0`; see the
+[native lifecycle guide](docs/api-contract.md#native-process-lifecycle-and-signals)
+and [sys-package build contract](vsomeip-sys/README.md#host-controlled-shutdown-and-native-signals).

@@ -15,6 +15,10 @@
 //!
 //! Generated declarations follow the installed C++ API. Handwritten Rust wrappers
 //! document their additional nullability, registration and ownership contracts.
+//!
+//! Bundled native builds leave SIGINT/SIGTERM ownership to the embedding host.
+//! A supplied native installation must also disable `ENABLE_SIGNAL_HANDLING`;
+//! see the sys-package README for the host-controlled shutdown contract.
 #![allow(unused_attributes)]
 
 mod cxx_bridge;

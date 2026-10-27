@@ -186,7 +186,10 @@ mod build {
 
         let vsomeip_cmake_build = Config::new(vsomeip_build_dir)
             .define("CMAKE_INSTALL_PREFIX", vsomeip_install_path.clone())
-            .define("ENABLE_SIGNAL_HANDLING", "1")
+            // The embedding host owns SIGINT/SIGTERM and must finish native
+            // teardown. Native signal handling calls exit(0) from start(),
+            // bypassing the host's Rust destructors and other native workers.
+            .define("ENABLE_SIGNAL_HANDLING", "0")
             .build_target("install")
             .build();
 

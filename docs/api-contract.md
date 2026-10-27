@@ -53,3 +53,18 @@ checks still govern invocation and teardown.
 See the root README for the SOME/IP payload-presence/encoding convention, directed
 notifications and source client-ID mapping. Native installation and bridge setup
 are documented in `vsomeip-sys/README.md`; this is an owning backend contract.
+
+## Native process lifecycle and signals
+
+The embedding application owns process signals and orderly resource shutdown.
+Bundled vSomeIP builds disable native `ENABLE_SIGNAL_HANDLING`; deployments
+providing their own native library must disable it too. See the
+[sys-package shutdown contract](../vsomeip-sys/README.md#host-controlled-shutdown-and-native-signals)
+for the build option and the native child-process regression.
+
+On shutdown, finish application work and drop each transport before returning
+from main. The Rust transport requests native application stop during Drop.
+Direct sys-package users must request stop and join the thread running native
+`start()`. Keep independently retained resources alive until their owners release
+them. Native process signal handling that calls `exit()` cannot provide these
+Rust or cross-backend lifetime guarantees.

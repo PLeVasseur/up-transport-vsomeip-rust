@@ -68,3 +68,26 @@ VSOMEIP_INSTALL_PATH=<path/to/where/vsomeip/is/installed> cargo build --no-defau
 ## My build and deployment environments differ
 
 This is fine. Simply make sure that the path to the vsomeip shared libraries is present on the `LD_LIBRARY_PATH` on your deployment environment.
+
+## Host-controlled shutdown and native signals
+
+Bundled builds configure vSomeIP with `ENABLE_SIGNAL_HANDLING=0`. The embedding
+application owns SIGINT and SIGTERM, stops its native applications, and finishes
+dropping transport and other native resources before returning from main.
+The Rust transport stops its application when dropped; low-level sys users
+must call native `stop()` and join their application thread themselves.
+
+For a non-bundled installation, configure the native build with
+`cmake -DENABLE_SIGNAL_HANDLING=0 ...` before installing it. Keep that installation
+and its headers together in `VSOMEIP_INSTALL_PATH`, and use its library directory
+in `LD_LIBRARY_PATH`. A native library built with signal handling enabled can
+call `exit(0)` from its application thread after SIGINT/SIGTERM. That bypasses
+Rust cleanup and may begin process-static destruction while another native
+backend is still releasing its resources. A successful exit code alone does
+not prove orderly host shutdown.
+
+The Linux `host_signal_ownership` integration test compiles a small native
+consumer against the selected installation, delivers SIGINT only to that child,
+and requires its host to regain control and join the native application thread.
+It runs in both bundled and non-bundled test configurations. See the
+[transport lifecycle guide](../docs/api-contract.md#native-process-lifecycle-and-signals).
