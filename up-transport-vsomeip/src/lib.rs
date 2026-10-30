@@ -26,13 +26,13 @@ use crate::transport_engine::{
 };
 use crate::utils::any_uuri_fixed_authority_id;
 use crate::vsomeip_config::extract_services;
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 use std::thread;
 use std::time::Duration;
 use tokio::sync::mpsc::Sender;
 use tokio::sync::oneshot;
-use tokio::task;
 use tokio::time::timeout;
 use tracing::{error, trace, warn};
 use up_rust::{ComparableListener, PayloadEncoding, UCode, UListener, UStatus, UUri, UUID};
@@ -124,6 +124,42 @@ pub(crate) fn get_callback_runtime_handle(
     (runtime_handle, thread_handle, shutdown_tx)
 }
 
+/// Drives native lifecycle work to completion for a synchronous binding entry point.
+///
+/// Constructors and `Drop` may run on any thread: outside Tokio, on a multi-thread
+/// runtime worker, or while a caller drives a current-thread runtime or `LocalSet`.
+/// `tokio::task::block_in_place` panics in the latter contexts, and
+/// `Handle::block_on` panics on any thread that is already driving a runtime. The
+/// work is therefore driven by the binding's dedicated runtime on a scoped helper
+/// thread that never belongs to a caller runtime; the caller only blocks while
+/// joining it. The dedicated runtime supplies the timers bounding each engine wait,
+/// so progress never depends on the caller's runtime.
+fn block_on_binding_runtime<T, F>(
+    runtime_handle: &tokio::runtime::Handle,
+    work: F,
+) -> Result<T, UStatus>
+where
+    T: Send,
+    F: Future<Output = T> + Send,
+{
+    thread::scope(|scope| {
+        let lifecycle_thread = thread::Builder::new()
+            .name(String::from("vsomeip-lifecycle"))
+            .spawn_scoped(scope, || runtime_handle.block_on(work))
+            .map_err(|err| {
+                UStatus::fail_with_code(
+                    UCode::Internal,
+                    format!("Unable to start vsomeip lifecycle thread: {err}"),
+                )
+            })?;
+        match lifecycle_thread.join() {
+            Ok(output) => Ok(output),
+            // Re-raise on the caller the panic the work would have raised there directly.
+            Err(panic) => std::panic::resume_unwind(panic),
+        }
+    })
+}
+
 const DEFAULT_NUM_THREADS: u8 = 10;
 /// Configuration of the dedicated Tokio runtime used for native callback dispatch.
 pub struct RuntimeConfig {
@@ -167,6 +203,18 @@ impl Default for TransportConfig {
 ///
 /// We do so in order to separate the "handle" to the inner transport
 /// and the "engine" of the innner transport to allow mocking of them.
+///
+/// # Lifecycle and caller context
+///
+/// Constructors block until the native application has started. `Drop` blocks
+/// until remaining listeners are unregistered and native stop has been requested.
+/// Each engine wait keeps its internal timeout. Both may run on any thread,
+/// including inside a caller's current-thread or multi-thread Tokio runtime: the
+/// binding drives this work with its dedicated runtime on a short-lived helper
+/// thread, never through the caller's runtime. The calling thread still blocks, so
+/// async code that must keep its executor responsive can construct or drop the
+/// transport in `tokio::task::spawn_blocking`. The async [`up_rust::UTransport`]
+/// methods await the engine on the caller's runtime, which must enable Tokio timers.
 pub struct UPTransportVsomeip {
     storage: Arc<UPTransportVsomeipStorage>,
     engine: UPTransportVsomeipEngine,
@@ -333,7 +381,10 @@ impl UPTransportVsomeip {
             shutdown_runtime_tx,
         };
 
-        me.initialize_vsomeip_app(storage.get_vsomeip_application_config().name)?;
+        // The caller may be driving any kind of runtime, so start the native application
+        // through the binding runtime. On failure, Drop releases the partial transport.
+        let app_name = storage.get_vsomeip_application_config().name;
+        block_on_binding_runtime(&runtime_handle, me.initialize_vsomeip_app(app_name))??;
 
         Ok(me)
     }
@@ -375,7 +426,7 @@ impl UPTransportVsomeip {
         })
     }
 
-    fn unregister_listener(
+    async fn unregister_listener(
         &self,
         source_filter: &UUri,
         sink_filter: Option<&UUri>,
@@ -390,39 +441,28 @@ impl UPTransportVsomeip {
         };
 
         if registration_type == RegistrationType::AllPointToPoint {
-            return self.unregister_point_to_point_listener();
+            return self.unregister_point_to_point_listener().await;
         }
 
         let app_name = self.storage.get_vsomeip_application_config().name;
 
         let (tx, rx) = oneshot::channel();
-        trace!("attempting to block_on");
+        let send_to_engine_res = Self::send_to_engine_with_status(
+            &self.engine.transport_command_sender,
+            TransportCommand::UnregisterListener(
+                src,
+                sink,
+                registration_type.clone(),
+                app_name,
+                tx,
+            ),
+        )
+        .await;
 
-        // Using block_in_place to perform async operation in sync context
-        let send_to_engine_res = task::block_in_place(|| {
-            self.storage
-                .get_runtime_handle()
-                .block_on(Self::send_to_engine_with_status(
-                    &self.engine.transport_command_sender,
-                    TransportCommand::UnregisterListener(
-                        src,
-                        sink,
-                        registration_type.clone(),
-                        app_name,
-                        tx,
-                    ),
-                ))
-        });
-
-        trace!("after attempting to block_on");
         if let Err(err) = send_to_engine_res {
             panic!("engine has stopped! unable to proceed! with err: {err:?}");
         }
-        let await_engine_res = task::block_in_place(|| {
-            self.storage
-                .get_runtime_handle()
-                .block_on(Self::await_engine("unregister", rx))
-        });
+        let await_engine_res = Self::await_engine("unregister", rx).await;
         if let Err(warn) = await_engine_res {
             warn!("{warn}");
         }
@@ -613,7 +653,7 @@ impl UPTransportVsomeip {
         Ok(())
     }
 
-    fn unregister_point_to_point_listener(&self) -> Result<(), UStatus> {
+    async fn unregister_point_to_point_listener(&self) -> Result<(), UStatus> {
         let ptp_comp_listener = {
             let point_to_point_listener = self.point_to_point_listener.read().unwrap();
             let Some(ref point_to_point_listener) = *point_to_point_listener else {
@@ -657,28 +697,21 @@ impl UPTransportVsomeip {
 
             let (tx, rx) = oneshot::channel();
 
-            let send_to_engine_res = task::block_in_place(|| {
-                self.storage
-                    .get_runtime_handle()
-                    .block_on(Self::send_to_engine_with_status(
-                        &self.engine.transport_command_sender,
-                        TransportCommand::UnregisterListener(
-                            source_filter.clone(),
-                            Some(sink_filter.clone()),
-                            registration_type,
-                            app_name,
-                            tx,
-                        ),
-                    ))
-            });
+            let send_to_engine_res = Self::send_to_engine_with_status(
+                &self.engine.transport_command_sender,
+                TransportCommand::UnregisterListener(
+                    source_filter.clone(),
+                    Some(sink_filter.clone()),
+                    registration_type,
+                    app_name,
+                    tx,
+                ),
+            )
+            .await;
             if let Err(err) = send_to_engine_res {
                 panic!("engine has stopped! unable to proceed! with err: {err:?}");
             }
-            let await_engine_res = task::block_in_place(|| {
-                self.storage
-                    .get_runtime_handle()
-                    .block_on(Self::await_engine("unregister", rx))
-            });
+            let await_engine_res = Self::await_engine("unregister", rx).await;
             if let Err(warn) = await_engine_res {
                 warn!("{warn}");
                 continue;
@@ -704,7 +737,7 @@ impl UPTransportVsomeip {
         Ok(())
     }
 
-    fn initialize_vsomeip_app(
+    async fn initialize_vsomeip_app(
         &self,
         app_name: ApplicationName,
     ) -> Result<ApplicationName, UStatus> {
@@ -715,7 +748,7 @@ impl UPTransportVsomeip {
             UP_CLIENT_VSOMEIP_FN_TAG_INITIALIZE_NEW_APP_INTERNAL,
         );
         let client_id = self.storage.get_vsomeip_application_config().id;
-        let send_to_engine = Self::send_to_engine_with_status(
+        let send_to_engine_res = Self::send_to_engine_with_status(
             &self.engine.transport_command_sender,
             TransportCommand::StartVsomeipApp(
                 client_id,
@@ -723,18 +756,15 @@ impl UPTransportVsomeip {
                 self.storage.clone(),
                 tx,
             ),
-        );
-
-        let send_to_engine_res =
-            task::block_in_place(|| self.storage.get_runtime_handle().block_on(send_to_engine));
+        )
+        .await;
 
         if let Err(err) = send_to_engine_res {
             panic!("engine has stopped! unable to proceed! with err: {err:?}");
         }
 
-        let internal = Self::await_engine(UP_CLIENT_VSOMEIP_FN_TAG_INITIALIZE_NEW_APP_INTERNAL, rx);
         let internal_res =
-            task::block_in_place(|| self.storage.get_runtime_handle().block_on(internal));
+            Self::await_engine(UP_CLIENT_VSOMEIP_FN_TAG_INITIALIZE_NEW_APP_INTERNAL, rx).await;
         if let Err(err) = internal_res {
             return Err(UStatus::fail_with_code(
                 UCode::Internal,
@@ -745,22 +775,20 @@ impl UPTransportVsomeip {
         Ok(app_name)
     }
 
-    fn shutdown_vsomeip_app(&self) -> Result<(), UStatus> {
+    async fn shutdown_vsomeip_app(&self) -> Result<(), UStatus> {
         let app_name = self.storage.get_vsomeip_application_config().name;
 
         let (tx, rx) = oneshot::channel();
-        let send_to_engine = Self::send_to_engine_with_status(
+        let send_to_engine_res = Self::send_to_engine_with_status(
             &self.engine.transport_command_sender,
             TransportCommand::StopVsomeipApp(app_name, tx),
-        );
-        let send_to_engine_res =
-            task::block_in_place(|| self.storage.get_runtime_handle().block_on(send_to_engine));
+        )
+        .await;
 
         if let Err(err) = send_to_engine_res {
             panic!("engine has stopped! unable to proceed! with err: {err:?}");
         }
-        let internal = Self::await_engine(UP_CLIENT_VSOMEIP_FN_TAG_STOP_APP, rx);
-        task::block_in_place(|| self.storage.get_runtime_handle().block_on(internal))
+        Self::await_engine(UP_CLIENT_VSOMEIP_FN_TAG_STOP_APP, rx).await
     }
 }
 
@@ -771,24 +799,34 @@ impl Drop for UPTransportVsomeip {
         let ue_id = self.storage.get_ue_id();
         trace!("Running Drop for UPTransportVsomeipInnerHandle, ue_id: {ue_id}");
 
-        let storage = self.storage.clone();
-        let all_listener_configs = storage.get_all_listener_configs();
-        for listener_config in all_listener_configs {
-            let (src_filter, sink_filter, comp_listener) = listener_config;
-            let listener = comp_listener.into_inner();
-            trace!(
-                "attempting to unregister: src_filter: {src_filter:?} sink_filter: {sink_filter:?}"
-            );
-            let unreg_res = self.unregister_listener(&src_filter, sink_filter.as_ref(), listener);
-            if let Err(warn) = unreg_res {
-                warn!("{warn}");
+        // Drop may run inside any caller runtime, so tear down through the binding runtime.
+        let this = &*self;
+        let teardown = block_on_binding_runtime(&self.storage.get_runtime_handle(), async move {
+            let all_listener_configs = this.storage.get_all_listener_configs();
+            for listener_config in all_listener_configs {
+                let (src_filter, sink_filter, comp_listener) = listener_config;
+                let listener = comp_listener.into_inner();
+                trace!(
+                    "attempting to unregister: src_filter: {src_filter:?} sink_filter: {sink_filter:?}"
+                );
+                let unreg_res = this
+                    .unregister_listener(&src_filter, sink_filter.as_ref(), listener)
+                    .await;
+                if let Err(warn) = unreg_res {
+                    warn!("{warn}");
+                }
             }
-        }
 
-        trace!("Finished running Drop for ue_id: {ue_id}");
+            trace!("Finished running Drop for ue_id: {ue_id}");
 
-        if let Err(err) = self.shutdown_vsomeip_app() {
-            error!("Unable to shut down vsomeip application gracefully. err: {err:?}");
+            this.shutdown_vsomeip_app().await
+        });
+
+        match teardown {
+            Ok(Ok(())) => {}
+            Ok(Err(err)) | Err(err) => {
+                error!("Unable to shut down vsomeip application gracefully. err: {err:?}");
+            }
         }
 
         trace!("Signaling shutdown of runtime");

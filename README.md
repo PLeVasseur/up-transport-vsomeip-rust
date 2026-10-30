@@ -93,3 +93,7 @@ Bundled builds disable native process signal handling. A supplied vSomeIP
 installation must also use `ENABLE_SIGNAL_HANDLING=0`; see the
 [native lifecycle guide](docs/api-contract.md#native-process-lifecycle-and-signals)
 and [sys-package build contract](vsomeip-sys/README.md#host-controlled-shutdown-and-native-signals).
+
+Transports may be constructed and dropped on any thread, including inside a
+current-thread Tokio runtime. Both calls block the calling thread until native
+startup, or listener teardown and the stop request, completes.

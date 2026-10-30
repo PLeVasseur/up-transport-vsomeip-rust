@@ -137,6 +137,7 @@ impl UTransport for UPTransportVsomeip {
         listener: Arc<dyn UListener>,
     ) -> Result<(), UStatus> {
         self.unregister_listener(source_filter, sink_filter, listener)
+            .await
     }
 
     async fn receive(

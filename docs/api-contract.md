@@ -68,3 +68,15 @@ Direct sys-package users must request stop and join the thread running native
 `start()`. Keep independently retained resources alive until their owners release
 them. Native process signal handling that calls `exit()` cannot provide these
 Rust or cross-backend lifetime guarantees.
+
+Transport construction and Drop are synchronous and may run on any thread,
+including inside a caller's current-thread or multi-thread Tokio runtime. A
+constructor returns after native application startup; Drop returns after it
+unregisters remaining listeners and requests native stop. The binding drives this
+work with its dedicated runtime on a helper thread, so it requires no particular
+caller runtime flavor, and each engine wait keeps its internal timeout. The
+calling thread blocks meanwhile; async code can use `tokio::task::spawn_blocking`
+to keep its executor responsive. Async transport methods await the engine on the
+caller's runtime, which must enable Tokio timers. The `current_thread_lifecycle`
+integration test runs each case in a child process and requires ordered
+completion markers and native application release, not only a zero exit status.
