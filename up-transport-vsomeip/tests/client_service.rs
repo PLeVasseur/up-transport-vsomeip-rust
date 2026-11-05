@@ -170,14 +170,14 @@ async fn client_service() {
     let _ = tracing_subscriber::fmt::try_init();
 
     let service_authority_name = "foo";
-    let streamer_ue_id = 0x7878;
+    let streamer_ue_id = 0x0001_7878u32;
 
-    let service_1_ue_id = 0x1234;
+    let service_1_ue_id = 0x0001_1234u32;
     let service_1_ue_version_major = 1;
     let service_1_resource_id_a = 0x0421;
 
     let client_authority_name = "bar";
-    let client_ue_id = 0x0345;
+    let client_ue_id = 0x0001_0345u32;
     let client_ue_version_major = 1;
     let client_resource_id = 0x0000;
 

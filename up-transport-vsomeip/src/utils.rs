@@ -27,16 +27,12 @@ pub fn uuri_ue_id(uri: &UUri) -> UeId {
 /// Splits a uEntity identifier into its SOME/IP instance and service IDs.
 pub fn split_ue_id_to_instance_service(ue_id: UeId) -> (InstanceId, ServiceId) {
     let (instance_id, service_id) = split_u32_to_u16(ue_id);
-    (instance_id.max(1), service_id)
+    (instance_id, service_id)
 }
 
 /// Combines SOME/IP instance and service IDs into a uEntity identifier.
 pub fn create_ue_id_from_instance_service(instance_id: InstanceId, service_id: ServiceId) -> UeId {
-    if instance_id == 1 {
-        u32::from(service_id)
-    } else {
-        (u32::from(instance_id) << 16) | u32::from(service_id)
-    }
+    (u32::from(instance_id) << 16) | u32::from(service_id)
 }
 
 /// Useful for splitting u32 into u16s when manipulating [UUri] elements
@@ -56,8 +52,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn split_ue_id_to_instance_service_defaults_zero_instance_to_one() {
-        assert_eq!(split_ue_id_to_instance_service(0x0000_abcd), (1, 0xabcd));
+    fn split_ue_id_to_instance_service_preserves_zero_for_validation() {
+        assert_eq!(split_ue_id_to_instance_service(0x0000_abcd), (0, 0xabcd));
     }
 
     #[test]
@@ -66,8 +62,8 @@ mod tests {
     }
 
     #[test]
-    fn create_ue_id_from_instance_service_compacts_only_default_instance() {
-        assert_eq!(create_ue_id_from_instance_service(1, 0xabcd), 0xabcd);
+    fn create_ue_id_from_instance_service_preserves_default_instance() {
+        assert_eq!(create_ue_id_from_instance_service(1, 0xabcd), 0x0001_abcd);
         assert_eq!(create_ue_id_from_instance_service(2, 0xabcd), 0x0002_abcd);
     }
 }

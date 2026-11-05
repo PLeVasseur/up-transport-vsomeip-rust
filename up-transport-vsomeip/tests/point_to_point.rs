@@ -24,10 +24,10 @@ use up_transport_vsomeip::UPTransportVsomeip;
 
 const TEST_DURATION: u64 = 500;
 const MAX_ITERATIONS: usize = 100;
-const STREAMER_UE_ID: u32 = 0x9876;
+const STREAMER_UE_ID: u32 = 0x0001_9876;
 
 const CLIENT_AUTHORITY_NAME: &str = "foo";
-const CLIENT_UE_ID: u32 = 0x1234;
+const CLIENT_UE_ID: u32 = 0x0001_1234;
 const CLIENT_UE_VERSION_NUMBER: u8 = 1;
 
 const PTP_AUTHORITY_NAME: &str = "foo";
@@ -36,7 +36,7 @@ const PTP_UE_VERSION_NUMBER: u8 = 1;
 const PTP_METHOD_RESOURCE_ID: u16 = 0x0421;
 
 const SERVICE_AUTHORITY_NAME: &str = "foo";
-const SERVICE_UE_ID: u32 = 0x3456;
+const SERVICE_UE_ID: u32 = 0x0001_3456;
 const SERVICE_UE_VERSION_NUMBER: u8 = 1;
 const SERVICE_METHOD_RESOURCE_ID: u16 = 0x0421;
 

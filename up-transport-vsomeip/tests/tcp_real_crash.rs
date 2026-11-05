@@ -226,7 +226,7 @@ async fn build_client() -> (Arc<UPTransportVsomeip>, UUri, UUri) {
     std::env::set_var("VSOMEIP_CONFIGURATION", cfg.to_str().unwrap());
     let t = Arc::new(
         UPTransportVsomeip::new_with_config_and_transport_config(
-            UUri::try_from_parts("bar", 0x0345u32, 1u8, 0u16).unwrap(),
+            UUri::try_from_parts("bar", 0x0001_0345u32, 1u8, 0u16).unwrap(),
             &"foo".to_string(),
             &cfg,
             None,
@@ -234,8 +234,8 @@ async fn build_client() -> (Arc<UPTransportVsomeip>, UUri, UUri) {
         )
         .expect("start transport"),
     );
-    let client = UUri::try_from_parts("bar", 0x0345u32, 1u8, 0u16).unwrap();
-    let service = UUri::try_from_parts("foo", 0x1234u32, 1u8, 0x0421u16).unwrap();
+    let client = UUri::try_from_parts("bar", 0x0001_0345u32, 1u8, 0u16).unwrap();
+    let service = UUri::try_from_parts("foo", 0x0001_1234u32, 1u8, 0x0421u16).unwrap();
     (t, client, service)
 }
 

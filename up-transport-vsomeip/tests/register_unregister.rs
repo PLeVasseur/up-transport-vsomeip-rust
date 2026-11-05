@@ -32,7 +32,7 @@ mod tests {
         test_lib::before_test();
 
         let vsomeip_app_config = VsomeipApplicationConfig::new("reg_unreg_publish_test", 0x123);
-        let client_uri = UUri::try_from_parts("foo", 10, 1, 0).unwrap();
+        let client_uri = UUri::try_from_parts("foo", 0x0001_000A, 1, 0).unwrap();
         let client = UPTransportVsomeip::new(
             vsomeip_app_config,
             client_uri,
@@ -41,7 +41,7 @@ mod tests {
         )
         .unwrap();
 
-        let source_filter = UUri::try_from_parts("foo", 0x01, 1, 10).unwrap();
+        let source_filter = UUri::try_from_parts("foo", 0x0001_0001, 1, 10).unwrap();
         let printing_helper: Arc<dyn UListener> = Arc::new(PrintingListener);
 
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -77,7 +77,7 @@ mod tests {
         test_lib::before_test();
 
         let vsomeip_app_config = VsomeipApplicationConfig::new("reg_unreg_request_test", 0x124);
-        let client_uri = UUri::try_from_parts("foo", 10, 1, 0).unwrap();
+        let client_uri = UUri::try_from_parts("foo", 0x0001_000A, 1, 0).unwrap();
         let client = UPTransportVsomeip::new(
             vsomeip_app_config,
             client_uri,
@@ -86,8 +86,8 @@ mod tests {
         )
         .unwrap();
 
-        let source_filter = UUri::try_from_parts("foo", 0x01, 1, 10).unwrap();
-        let sink_filter = UUri::try_from_parts("bar", 0x02, 1, 20).unwrap();
+        let source_filter = UUri::try_from_parts("foo", 0x0001_0001, 1, 10).unwrap();
+        let sink_filter = UUri::try_from_parts("bar", 0x0001_0002, 1, 20).unwrap();
         let printing_helper: Arc<dyn UListener> = Arc::new(PrintingListener);
 
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -123,7 +123,7 @@ mod tests {
         test_lib::before_test();
 
         let vsomeip_app_config = VsomeipApplicationConfig::new("reg_unreg_response_test", 0x125);
-        let client_uri = UUri::try_from_parts("foo", 10, 1, 0).unwrap();
+        let client_uri = UUri::try_from_parts("foo", 0x0001_000A, 1, 0).unwrap();
         let client = UPTransportVsomeip::new(
             vsomeip_app_config,
             client_uri,
@@ -132,8 +132,8 @@ mod tests {
         )
         .unwrap();
 
-        let source_filter = UUri::try_from_parts("foo", 0x01, 1, 10).unwrap();
-        let sink_filter = UUri::try_from_parts("bar", 0x02, 1, 0).unwrap();
+        let source_filter = UUri::try_from_parts("foo", 0x0001_0001, 1, 10).unwrap();
+        let sink_filter = UUri::try_from_parts("bar", 0x0001_0002, 1, 0).unwrap();
         let printing_helper: Arc<dyn UListener> = Arc::new(PrintingListener);
 
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -170,7 +170,7 @@ mod tests {
     async fn test_registering_unregistering_all_point_to_point() {
         test_lib::before_test();
 
-        let client_uri = UUri::try_from_parts("foo", 10, 1, 0).unwrap();
+        let client_uri = UUri::try_from_parts("foo", 0x0001_000A, 1, 0).unwrap();
         let client = UPTransportVsomeip::new_with_config(
             client_uri,
             &"me_authority".to_string(),
@@ -180,7 +180,7 @@ mod tests {
         .unwrap();
 
         let source_filter = UUri::any();
-        let sink_filter = UUri::try_from_parts("me_authority", 0x0000_FFFF, 0xFF, 0xFFFF).unwrap();
+        let sink_filter = UUri::try_from_parts("me_authority", 0x0001_FFFF, 0xFF, 0xFFFF).unwrap();
         let printing_helper: Arc<dyn UListener> = Arc::new(PrintingListener);
 
         tokio::time::sleep(Duration::from_millis(100)).await;

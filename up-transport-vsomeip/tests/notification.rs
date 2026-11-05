@@ -33,8 +33,8 @@ impl UListener for ChannelListener {
 async fn directed_notification_uses_request_no_return() {
     let _ = tracing_subscriber::fmt().with_test_writer().try_init();
     let encoding = PayloadEncoding::TEXT;
-    let sink = UUri::try_from_parts("receiver", 0x6200, 1, 0).unwrap();
-    let source = UUri::try_from_parts("sender", 0x6201, 1, 0x8000).unwrap();
+    let sink = UUri::try_from_parts("receiver", 0x0001_6200, 1, 0).unwrap();
+    let source = UUri::try_from_parts("sender", 0x0001_6201, 1, 0x8000).unwrap();
 
     let receiver = UPTransportVsomeip::new_with_transport_config(
         VsomeipApplicationConfig::new("notification_receiver", 0x6200),
@@ -52,7 +52,7 @@ async fn directed_notification_uses_request_no_return() {
         .await
         .unwrap();
 
-    let sender_uri = UUri::try_from_parts("sender", 0x6201, 1, 0).unwrap();
+    let sender_uri = UUri::try_from_parts("sender", 0x0001_6201, 1, 0).unwrap();
     let sender = UPTransportVsomeip::new_with_transport_config(
         VsomeipApplicationConfig::new("notification_sender", 0x6201),
         sender_uri,
@@ -95,13 +95,13 @@ async fn publish_without_subscriber_times_out_readiness_and_succeeds() {
     let encoding = PayloadEncoding::TEXT;
     let publisher = UPTransportVsomeip::new_with_transport_config(
         VsomeipApplicationConfig::new("publisher_without_subscriber", 0x6300),
-        UUri::try_from_parts("publisher", 0x6300, 1, 0).unwrap(),
+        UUri::try_from_parts("publisher", 0x0001_6300, 1, 0).unwrap(),
         &"remote".to_string(),
         None,
         TransportConfig::new(encoding),
     )
     .unwrap();
-    let topic = UUri::try_from_parts("publisher", 0x6300, 1, 0x8001).unwrap();
+    let topic = UUri::try_from_parts("publisher", 0x0001_6300, 1, 0x8001).unwrap();
 
     let start = tokio::time::Instant::now();
     publisher

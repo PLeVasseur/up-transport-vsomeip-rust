@@ -225,7 +225,7 @@ fn current_thread_runtime() -> tokio::runtime::Runtime {
 
 fn transport(configuration: &Path) -> UPTransportVsomeip {
     UPTransportVsomeip::new_with_config_and_transport_config(
-        UUri::try_from_parts("lifecycle", APPLICATION_ID.into(), 1, 0).unwrap(),
+        UUri::try_from_parts("lifecycle", 0x0001_0000 | u32::from(APPLICATION_ID), 1, 0).unwrap(),
         &String::from("lifecycle_peer"),
         configuration,
         None,
@@ -235,11 +235,17 @@ fn transport(configuration: &Path) -> UPTransportVsomeip {
 }
 
 fn requester() -> UUri {
-    UUri::try_from_parts("lifecycle_peer", 0x6b02, 1, 0).unwrap()
+    UUri::try_from_parts("lifecycle_peer", 0x0001_6B02, 1, 0).unwrap()
 }
 
 fn method() -> UUri {
-    UUri::try_from_parts("lifecycle", APPLICATION_ID.into(), 1, 0x0001).unwrap()
+    UUri::try_from_parts(
+        "lifecycle",
+        0x0001_0000 | u32::from(APPLICATION_ID),
+        1,
+        0x0001,
+    )
+    .unwrap()
 }
 
 async fn register(transport: &UPTransportVsomeip) -> Arc<dyn UListener> {

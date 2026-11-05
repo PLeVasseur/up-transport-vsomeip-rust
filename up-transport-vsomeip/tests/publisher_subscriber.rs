@@ -78,8 +78,8 @@ async fn publisher_subscriber() {
 
     let authority_name = "foo";
 
-    let ue_id = 10;
-    let subscriber_ue_id = 20;
+    let ue_id = 0x0001_000A;
+    let subscriber_ue_id = 0x0001_0014;
     let ue_version_major = 1;
     let resource_id = 0x8001;
 

@@ -47,10 +47,10 @@ async fn native_single_dispatcher_completes_listener_before_next_callback() {
     };
     let subscriber_config = config("fifo_subscriber", 0x6a02);
     let publisher_config = config("fifo_publisher", 0x6a01);
-    let topic = UUri::try_from_parts("fifo", 0x6a01, 1, 0x8001).unwrap();
+    let topic = UUri::try_from_parts("fifo", 0x0001_6A01, 1, 0x8001).unwrap();
     let remote = String::from("fifo");
     let subscriber = UPTransportVsomeip::new_with_config_and_transport_config(
-        UUri::try_from_parts("fifo", 0x6a02, 1, 0).unwrap(),
+        UUri::try_from_parts("fifo", 0x0001_6A02, 1, 0).unwrap(),
         &remote,
         &subscriber_config,
         None,
@@ -68,7 +68,7 @@ async fn native_single_dispatcher_completes_listener_before_next_callback() {
         .await
         .unwrap();
     let publisher = UPTransportVsomeip::new_with_config_and_transport_config(
-        UUri::try_from_parts("fifo", 0x6a01, 1, 0).unwrap(),
+        UUri::try_from_parts("fifo", 0x0001_6A01, 1, 0).unwrap(),
         &remote,
         &publisher_config,
         None,

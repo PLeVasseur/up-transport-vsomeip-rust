@@ -452,7 +452,7 @@ impl VsomeipMessageToUMessage {
         let (client_id, _) = split_u32_to_u16(request_id);
         let source = UUri::try_from_parts(
             mechatronics_authority_name,
-            u32::from(client_id),
+            create_ue_id_from_instance_service(1, client_id),
             self_uuri.uentity_major_version(),
             0, // set to 0 as this is the resource_id of "intended for me"
         )
@@ -510,14 +510,18 @@ impl VsomeipMessageToUMessage {
                 format!("Unable to build sink UUri for MT_REQUEST_NO_RETURN: {error:?}"),
             )
         })?;
-        let source =
-            UUri::try_from_parts(mechatronics_authority_name, u32::from(client_id), 1, 0x8000)
-                .map_err(|error| {
-                    UStatus::fail_with_code(
-                        UCode::InvalidArgument,
-                        format!("Unable to build source UUri for MT_REQUEST_NO_RETURN: {error:?}"),
-                    )
-                })?;
+        let source = UUri::try_from_parts(
+            mechatronics_authority_name,
+            create_ue_id_from_instance_service(1, client_id),
+            1,
+            0x8000,
+        )
+        .map_err(|error| {
+            UStatus::fail_with_code(
+                UCode::InvalidArgument,
+                format!("Unable to build source UUri for MT_REQUEST_NO_RETURN: {error:?}"),
+            )
+        })?;
 
         build_with_optional_payload(
             UMessageBuilder::notification(source, sink),
@@ -749,9 +753,9 @@ mod tests {
         let req_id = UUID::build();
         let registry = Arc::new(TestRpcCorrelationRegistry(0x1234_5678));
         let mut builder = UMessageBuilder::response(
-            UUri::try_from_parts("client", 0x1000, 1, 0).unwrap(),
+            UUri::try_from_parts("client", 0x0001_1000, 1, 0).unwrap(),
             req_id,
-            UUri::try_from_parts("service", 0x1234, 1, 0x0421).unwrap(),
+            UUri::try_from_parts("service", 0x0001_1234, 1, 0x0421).unwrap(),
         );
         if let Some(commstatus) = commstatus {
             builder.with_comm_status(commstatus);
@@ -780,7 +784,7 @@ mod tests {
     }
 
     fn topic() -> UUri {
-        UUri::try_from_parts("remote", 0x1234, 1, 0x8001).unwrap()
+        UUri::try_from_parts("remote", 0x0001_1234, 1, 0x8001).unwrap()
     }
 
     #[test_case::test_case(0; "contract defined zero")]

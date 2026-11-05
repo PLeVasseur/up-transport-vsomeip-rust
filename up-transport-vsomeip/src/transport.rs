@@ -194,7 +194,7 @@ mod tests {
     use up_rust::UMessageBuilder;
 
     fn topic() -> UUri {
-        UUri::try_from_parts("authority", 0x1234, 1, 0x8001).unwrap()
+        UUri::try_from_parts("authority", 0x0001_1234, 1, 0x8001).unwrap()
     }
 
     #[test_case::test_case(0; "contract defined zero")]
