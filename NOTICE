@@ -1,0 +1,32 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+# Notices for Eclipse uProtocol (`up-transport-vsomeip-rust`)
+
+This content is produced and maintained for the Eclipse uProtocol project.
+
+Project home: <https://projects.eclipse.org/projects/automotive.uprotocol>
+
+## Trademarks
+
+Eclipse uProtocol is a trademark of the Eclipse Foundation. Eclipse, and the
+Eclipse Logo are registered trademarks of the Eclipse Foundation.
+
+## Copyright
+
+All content is the property of the respective authors or their employers. For
+more information regarding authorship of content, please consult the git
+history.
+
+## Declared Project Licenses
+
+This program and the accompanying materials are made available under the terms
+of the Apache License, Version 2.0 which is available at
+<https://www.apache.org/licenses/LICENSE-2.0>.
+
+SPDX-License-Identifier: Apache-2.0
+
+## Third-party Content
+
+The `safety-core/` workspace (`up-transport-someip-core`) has zero third-party
+dependencies and zero wire-format or Protobuf dependencies; its only
+first-party dependency is `up-core` (`default-features = false`). Please refer
+to each workspace's `Cargo.toml` and `Cargo.lock` for exact dependency details.

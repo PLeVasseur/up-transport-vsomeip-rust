@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# Cargo build output (each workspace has its own target/)
+target/
+# Lake build output and staged packages
+.lake/
+# Charon output
+*.llbc
