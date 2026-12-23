@@ -1,0 +1,22 @@
+{
+  "schema": "up-verify-harness-pin-v1",
+  "harness_repo": "https://github.com/PLeVasseur/up-verify-harness",
+  "harness_tag": "v1.1.0",
+  "harness_commit": "309e5e61ba9fac3db774eacf912297f41cfe9d64",
+  "slice_manifest": "verification/slices/c2.json",
+  "up_core_dependency_pin": {
+    "package": "up-core",
+    "repo": "https://github.com/PLeVasseur/up-rust",
+    "rev": "bb4a7fd0924cd8a5f1db6dfbb66423a98d706cf4",
+    "crate_tree_sha256": "92c9a6f4fb91dc5cb59c070cabcd711d34cd250564bdc97560233d0f4d8ee6dc",
+    "status": "LIVE_PUSHED_C6_R7"
+  },
+  "spec_pin": "695061f85c74c347e10ea158906f6d5efc818c8a",
+  "readiness": {
+    "PRODUCTION": "NO-GO",
+    "SILICON_QUALIFICATION": "NO-GO",
+    "ASIL-B": "NO-GO"
+  },
+  "PRODUCT_QUALIFICATION_PASS": false,
+  "emulation_disclosure": "QEMU_EMULATED_ONLY"
+}

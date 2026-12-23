@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+name = "up-transport-someip-core-proofs"
+version = "0.1.0"
+defaultTargets = ["UpTransportSomeipCoreAllProofs"]
+
+[[require]]
+name = "aeneas"
+path = "../tc/aeneas/backends/lean"
+
+[[lean_lib]]
+name = "UPProtocol"
+
+[[lean_lib]]
+name = "UpTransportSomeipCore"
+globs = ["UpTransportSomeipCore.+"]
+
+[[lean_lib]]
+name = "UpTransportSomeipCoreProofs"
+globs = ["UpTransportSomeipCoreProofs.+"]
+
+[[lean_lib]]
+name = "UpTransportSomeipCoreAllProofs"

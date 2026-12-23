@@ -1,0 +1,259 @@
+{
+  "schema": "up-verify-harness-obligations-v1",
+  "spec_prefix": "UPProtocol.Spec",
+  "witness_module": "UpTransportSomeipCoreProofs.Witness",
+  "obligations": [
+    {
+      "rust": "ids::is_source_valid",
+      "theorem": "UpTransportSomeipCoreProofs.is_source_valid_refines",
+      "function": "UpTransportSomeipCore.ids.is_source_valid",
+      "spec": "UPProtocol.Transport.SomeIp.sourceDomain",
+      "witness": "UpTransportSomeipCoreProofs.Witness.is_source_valid_w"
+    },
+    {
+      "rust": "ids::is_wire_valid",
+      "theorem": "UpTransportSomeipCoreProofs.is_wire_valid_refines",
+      "function": "UpTransportSomeipCore.ids.is_wire_valid",
+      "spec": "UPProtocol.Transport.SomeIp.wireDomain",
+      "witness": "UpTransportSomeipCoreProofs.Witness.is_wire_valid_w"
+    },
+    {
+      "rust": "ids::ServiceId::try_new_source",
+      "theorem": "UpTransportSomeipCoreProofs.service_id_try_new_source_refines",
+      "function": "UpTransportSomeipCore.ids.ServiceId.impl.try_new_source",
+      "spec": "UPProtocol.Transport.SomeIp.sourceDomain",
+      "witness": "UpTransportSomeipCoreProofs.Witness.service_id_try_new_source_w"
+    },
+    {
+      "rust": "ids::ServiceId::try_new_wire",
+      "theorem": "UpTransportSomeipCoreProofs.service_id_try_new_wire_refines",
+      "function": "UpTransportSomeipCore.ids.ServiceId.impl.try_new_wire",
+      "spec": "UPProtocol.Transport.SomeIp.wireDomain",
+      "witness": "UpTransportSomeipCoreProofs.Witness.service_id_try_new_wire_w"
+    },
+    {
+      "rust": "ids::InstanceId::try_new",
+      "theorem": "UpTransportSomeipCoreProofs.instance_id_try_new_refines",
+      "function": "UpTransportSomeipCore.ids.InstanceId.impl.try_new",
+      "spec": "UPProtocol.Transport.SomeIp.wireDomain",
+      "witness": "UpTransportSomeipCoreProofs.Witness.instance_id_try_new_w"
+    },
+    {
+      "rust": "ids::InterfaceVersion::try_new",
+      "theorem": "UpTransportSomeipCoreProofs.interface_version_try_new_refines",
+      "function": "UpTransportSomeipCore.ids.InterfaceVersion.impl.try_new",
+      "spec": "UPProtocol.Transport.SomeIp.wireDomain",
+      "witness": "UpTransportSomeipCoreProofs.Witness.interface_version_try_new_w"
+    },
+    {
+      "rust": "ids::ResourceId::try_new_method_source",
+      "theorem": "UpTransportSomeipCoreProofs.resource_id_try_new_method_source_refines",
+      "function": "UpTransportSomeipCore.ids.ResourceId.impl.try_new_method_source",
+      "spec": "UPProtocol.Transport.SomeIp.sourceDomain",
+      "witness": "UpTransportSomeipCoreProofs.Witness.resource_id_try_new_method_source_w"
+    },
+    {
+      "rust": "ids::ResourceId::try_new_method_wire",
+      "theorem": "UpTransportSomeipCoreProofs.resource_id_try_new_method_wire_refines",
+      "function": "UpTransportSomeipCore.ids.ResourceId.impl.try_new_method_wire",
+      "spec": "UPProtocol.Transport.SomeIp.wireDomain",
+      "witness": "UpTransportSomeipCoreProofs.Witness.resource_id_try_new_method_wire_w"
+    },
+    {
+      "rust": "ids::ResourceId::try_new_event_source",
+      "theorem": "UpTransportSomeipCoreProofs.resource_id_try_new_event_source_refines",
+      "function": "UpTransportSomeipCore.ids.ResourceId.impl.try_new_event_source",
+      "spec": "UPProtocol.Transport.SomeIp.sourceDomain",
+      "witness": "UpTransportSomeipCoreProofs.Witness.resource_id_try_new_event_source_w"
+    },
+    {
+      "rust": "ids::ResourceId::try_new_event_wire",
+      "theorem": "UpTransportSomeipCoreProofs.resource_id_try_new_event_wire_refines",
+      "function": "UpTransportSomeipCore.ids.ResourceId.impl.try_new_event_wire",
+      "spec": "UPProtocol.Transport.SomeIp.wireDomain",
+      "witness": "UpTransportSomeipCoreProofs.Witness.resource_id_try_new_event_wire_w"
+    },
+    {
+      "rust": "cookie::is_magic_cookie",
+      "theorem": "UpTransportSomeipCoreProofs.is_magic_cookie_refines",
+      "function": "UpTransportSomeipCore.cookie.is_magic_cookie",
+      "spec": "UPProtocol.Transport.SomeIp.cookie",
+      "witness": "UpTransportSomeipCoreProofs.Witness.is_magic_cookie_w"
+    },
+    {
+      "rust": "cookie::CLIENT_MAGIC_COOKIE",
+      "theorem": "UpTransportSomeipCoreProofs.client_magic_cookie_refines",
+      "function": "UpTransportSomeipCore.cookie.CLIENT_MAGIC_COOKIE",
+      "spec": "UPProtocol.Transport.SomeIp.cookie",
+      "witness": "UpTransportSomeipCoreProofs.Witness.client_magic_cookie_w"
+    },
+    {
+      "rust": "cookie::SERVER_MAGIC_COOKIE",
+      "theorem": "UpTransportSomeipCoreProofs.server_magic_cookie_refines",
+      "function": "UpTransportSomeipCore.cookie.SERVER_MAGIC_COOKIE",
+      "spec": "UPProtocol.Transport.SomeIp.cookie",
+      "witness": "UpTransportSomeipCoreProofs.Witness.server_magic_cookie_w"
+    },
+    {
+      "rust": "header::checked_wire_length",
+      "theorem": "UpTransportSomeipCoreProofs.checked_wire_length_refines",
+      "function": "UpTransportSomeipCore.header.checked_wire_length",
+      "spec": "UPProtocol.Transport.SomeIp.Wire.length",
+      "witness": "UpTransportSomeipCoreProofs.Witness.checked_wire_length_w"
+    },
+    {
+      "rust": "header::encode_header_into",
+      "theorem": "UpTransportSomeipCoreProofs.encode_header_into_refines",
+      "function": "UpTransportSomeipCore.header.encode_header_into",
+      "spec": "UPProtocol.Transport.SomeIp.Wire.bytes",
+      "witness": "UpTransportSomeipCoreProofs.Witness.encode_header_into_w"
+    },
+    {
+      "rust": "header::encode_message_into",
+      "theorem": "UpTransportSomeipCoreProofs.encode_message_into_refines",
+      "function": "UpTransportSomeipCore.header.encode_message_into",
+      "spec": "UPProtocol.Transport.SomeIp.Wire.bytes",
+      "witness": "UpTransportSomeipCoreProofs.Witness.encode_message_into_w"
+    },
+    {
+      "rust": "header::decode_message",
+      "theorem": "UpTransportSomeipCoreProofs.decode_message_refines",
+      "function": "UpTransportSomeipCore.header.decode_message",
+      "spec": "UPProtocol.Transport.SomeIp.parse",
+      "witness": "UpTransportSomeipCoreProofs.Witness.decode_message_w"
+    },
+    {
+      "rust": "header::SomeIpHeader::request",
+      "theorem": "UpTransportSomeipCoreProofs.header_request_refines",
+      "function": "UpTransportSomeipCore.header.SomeIpHeader.impl.request",
+      "spec": "UPProtocol.Transport.SomeIp.Wire.service",
+      "witness": "UpTransportSomeipCoreProofs.Witness.header_request_w"
+    },
+    {
+      "rust": "header::SomeIpHeader::event",
+      "theorem": "UpTransportSomeipCoreProofs.header_event_refines",
+      "function": "UpTransportSomeipCore.header.SomeIpHeader.impl.event",
+      "spec": "UPProtocol.Transport.SomeIp.Wire.client",
+      "witness": "UpTransportSomeipCoreProofs.Witness.header_event_w"
+    },
+    {
+      "rust": "header::SomeIpHeader::answer_to",
+      "theorem": "UpTransportSomeipCoreProofs.header_answer_to_refines",
+      "function": "UpTransportSomeipCore.header.SomeIpHeader.impl.answer_to",
+      "spec": "UPProtocol.Transport.SomeIp.generated",
+      "witness": "UpTransportSomeipCoreProofs.Witness.header_answer_to_w"
+    },
+    {
+      "rust": "table::collect_table_faults",
+      "theorem": "UpTransportSomeipCoreProofs.collect_table_faults_refines",
+      "function": "UpTransportSomeipCore.table.collect_table_faults",
+      "spec": "UPProtocol.Transport.SomeIp.tableFaults",
+      "witness": "UpTransportSomeipCoreProofs.Witness.collect_table_faults_w"
+    },
+    {
+      "rust": "table::IdentifierTable::try_from_parts",
+      "theorem": "UpTransportSomeipCoreProofs.try_from_parts_refines",
+      "function": "UpTransportSomeipCore.table.IdentifierTable.impl.try_from_parts",
+      "spec": "UPProtocol.Transport.SomeIp.conflict",
+      "witness": "UpTransportSomeipCoreProofs.Witness.try_from_parts_w"
+    },
+    {
+      "rust": "table::IdentifierTable::with_direct",
+      "theorem": "UpTransportSomeipCoreProofs.table_with_direct_refines",
+      "function": "UpTransportSomeipCore.table.IdentifierTable.impl.with_direct",
+      "spec": "UPProtocol.Transport.SomeIp.translate",
+      "witness": "UpTransportSomeipCoreProofs.Witness.table_with_direct_w"
+    },
+    {
+      "rust": "table::IdentifierTable::to_wire",
+      "theorem": "UpTransportSomeipCoreProofs.table_to_wire_refines",
+      "function": "UpTransportSomeipCore.table.IdentifierTable.impl.to_wire",
+      "spec": "UPProtocol.Transport.SomeIp.translate",
+      "witness": "UpTransportSomeipCoreProofs.Witness.table_to_wire_w"
+    },
+    {
+      "rust": "table::IdentifierTable::from_wire",
+      "theorem": "UpTransportSomeipCoreProofs.table_from_wire_refines",
+      "function": "UpTransportSomeipCore.table.IdentifierTable.impl.from_wire",
+      "spec": "UPProtocol.Transport.SomeIp.translate",
+      "witness": "UpTransportSomeipCoreProofs.Witness.table_from_wire_w"
+    },
+    {
+      "rust": "mapping::ServiceImage::try_new",
+      "theorem": "UpTransportSomeipCoreProofs.service_image_try_new_refines",
+      "function": "UpTransportSomeipCore.mapping.ServiceImage.impl.try_new",
+      "spec": "UPProtocol.Transport.SomeIp.wireDomain",
+      "witness": "UpTransportSomeipCoreProofs.Witness.service_image_try_new_w"
+    },
+    {
+      "rust": "mapping::RouteKey::try_from_parts",
+      "theorem": "UpTransportSomeipCoreProofs.route_key_try_from_parts_refines",
+      "function": "UpTransportSomeipCore.mapping.RouteKey.impl.try_from_parts",
+      "spec": "UPProtocol.Transport.SomeIp.wireDomain",
+      "witness": "UpTransportSomeipCoreProofs.Witness.route_key_try_from_parts_w"
+    },
+    {
+      "rust": "mapping::RouteKey::method",
+      "theorem": "UpTransportSomeipCoreProofs.route_key_method_refines",
+      "function": "UpTransportSomeipCore.mapping.RouteKey.impl.method",
+      "spec": "UPProtocol.Transport.SomeIp.wireDomain",
+      "witness": "UpTransportSomeipCoreProofs.Witness.route_key_method_w"
+    },
+    {
+      "rust": "mapping::RouteKey::event",
+      "theorem": "UpTransportSomeipCoreProofs.route_key_event_refines",
+      "function": "UpTransportSomeipCore.mapping.RouteKey.impl.event",
+      "spec": "UPProtocol.Transport.SomeIp.wireDomain",
+      "witness": "UpTransportSomeipCoreProofs.Witness.route_key_event_w"
+    },
+    {
+      "rust": "mapping::UriMapping::identity",
+      "theorem": "UpTransportSomeipCoreProofs.uri_mapping_identity_refines",
+      "function": "UpTransportSomeipCore.mapping.UriMapping.impl.identity",
+      "spec": "UPProtocol.Transport.SomeIp.wireDomain",
+      "witness": "UpTransportSomeipCoreProofs.Witness.uri_mapping_identity_w"
+    },
+    {
+      "rust": "mapping::UriMapping::with_table",
+      "theorem": "UpTransportSomeipCoreProofs.uri_mapping_with_table_refines",
+      "function": "UpTransportSomeipCore.mapping.UriMapping.impl.with_table",
+      "spec": "UPProtocol.Transport.SomeIp.translate",
+      "witness": "UpTransportSomeipCoreProofs.Witness.uri_mapping_with_table_w"
+    },
+    {
+      "rust": "mapping::UriMapping::deploy_for_uri",
+      "theorem": "UpTransportSomeipCoreProofs.deploy_for_uri_refines",
+      "function": "UpTransportSomeipCore.mapping.UriMapping.impl.deploy_for_uri",
+      "spec": "UPProtocol.Transport.SomeIp.deployed",
+      "witness": "UpTransportSomeipCoreProofs.Witness.deploy_for_uri_w"
+    },
+    {
+      "rust": "mapping::UriMapping::map_to_wire",
+      "theorem": "UpTransportSomeipCoreProofs.map_to_wire_refines",
+      "function": "UpTransportSomeipCore.mapping.UriMapping.impl.map_to_wire",
+      "spec": "UPProtocol.Transport.SomeIp.translate",
+      "witness": "UpTransportSomeipCoreProofs.Witness.map_to_wire_w"
+    },
+    {
+      "rust": "mapping::UriMapping::map_from_wire",
+      "theorem": "UpTransportSomeipCoreProofs.map_from_wire_refines",
+      "function": "UpTransportSomeipCore.mapping.UriMapping.impl.map_from_wire",
+      "spec": "UPProtocol.Transport.SomeIp.translate",
+      "witness": "UpTransportSomeipCoreProofs.Witness.map_from_wire_w"
+    },
+    {
+      "rust": "mapping::UriMapping::to_image",
+      "theorem": "UpTransportSomeipCoreProofs.to_image_refines",
+      "function": "UpTransportSomeipCore.mapping.UriMapping.impl.to_image",
+      "spec": "UPProtocol.Transport.SomeIp.wireDomain",
+      "witness": "UpTransportSomeipCoreProofs.Witness.to_image_w"
+    },
+    {
+      "rust": "mapping::UriMapping::to_uri",
+      "theorem": "UpTransportSomeipCoreProofs.to_uri_refines",
+      "function": "UpTransportSomeipCore.mapping.UriMapping.impl.to_uri",
+      "spec": "UPProtocol.Transport.SomeIp.sourceDomain",
+      "witness": "UpTransportSomeipCoreProofs.Witness.to_uri_w"
+    }
+  ]
+}

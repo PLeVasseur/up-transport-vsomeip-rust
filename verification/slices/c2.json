@@ -1,0 +1,40 @@
+{
+  "schema": "up-verify-harness-slice-v2",
+  "slice_id": "up-transport-someip-core-c2-ids-header-cookie",
+  "repo_role": "up-transport-vsomeip-rust",
+  "profile": "pure-core",
+  "trusted_safety_deps": [
+    {
+      "package": "up-core",
+      "repo_role": "up-rust",
+      "git_url": "https://github.com/PLeVasseur/up-rust",
+      "rev": "bb4a7fd0924cd8a5f1db6dfbb66423a98d706cf4",
+      "subdir": "safety-core/crates/up-core",
+      "crate_tree_sha256": "92c9a6f4fb91dc5cb59c070cabcd711d34cd250564bdc97560233d0f4d8ee6dc"
+    }
+  ],
+  "proofs": {
+    "crate_dir": "safety-core/crates/up-transport-someip-core",
+    "proofs_dir": "proofs",
+    "namespace": "UpTransportSomeipCore",
+    "generated_dir": "UpTransportSomeipCore",
+    "release_root": "UpTransportSomeipCoreAllProofs",
+    "obligations": "verification/obligations-c2.json"
+  },
+  "elf": {
+    "crate_dir": "safety-core/crates/up-transport-someip-core",
+    "probe": "verification/elf/probe.rs",
+    "smoke": "verification/elf/smoke.rs",
+    "targets": [
+      "thumbv7em-none-eabihf",
+      "riscv32imac-unknown-none-elf",
+      "armv8r-none-eabihf"
+    ],
+    "qemu": true,
+    "stack_budget": 4096
+  },
+  "oracle": {
+    "manifest": "verification/oracle-c2.json",
+    "crate_dir": "safety-core/crates/up-transport-someip-core"
+  }
+}
