@@ -27,6 +27,13 @@ globs = ["UpTransportSomeipCoreProofs.+"]
 [[lean_lib]]
 name = "UpTransportSomeipCoreAllProofs"
 
+# Standalone frozen `lake comparator` challenge contract (strictly outside
+# `defaultTargets` and `UpTransportSomeipCoreAllProofs` so challenge `sorry` stubs never
+# enter the release proof graph, `up-lean-check`, or `nanoda_bin`).
+[[lean_lib]]
+name = "UpTransportSomeipContract"
+srcDir = "contract"
+
 [[lean_exe]]
 name = "up-transport-someip-drt"
 srcDir = "drt"

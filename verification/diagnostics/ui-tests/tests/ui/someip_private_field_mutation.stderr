@@ -1,0 +1,153 @@
+error[E0616]: field `raw` of struct `ServiceId` is private
+  --> tests/ui/someip_private_field_mutation.rs:18:9
+   |
+18 |     svc.raw = 0xFFFF;
+   |         ^^^ private field
+
+error[E0616]: field `raw` of struct `up_transport_someip_core::InstanceId` is private
+  --> tests/ui/someip_private_field_mutation.rs:19:10
+   |
+19 |     inst.raw = 0;
+   |          ^^^ private field
+
+error[E0616]: field `raw` of struct `InterfaceVersion` is private
+  --> tests/ui/someip_private_field_mutation.rs:20:9
+   |
+20 |     ver.raw = 0xFF;
+   |         ^^^ private field
+
+error[E0616]: field `raw` of struct `ResourceId` is private
+  --> tests/ui/someip_private_field_mutation.rs:21:9
+   |
+21 |     res.raw = 0;
+   |         ^^^ private field
+
+error[E0616]: field `raw` of struct `ClientId` is private
+  --> tests/ui/someip_private_field_mutation.rs:22:12
+   |
+22 |     client.raw = 2;
+   |            ^^^ private field
+
+error[E0616]: field `raw` of struct `SessionId` is private
+  --> tests/ui/someip_private_field_mutation.rs:23:13
+   |
+23 |     session.raw = 0;
+   |             ^^^ private field
+
+error[E0616]: field `raw` of struct `ConnectionId` is private
+  --> tests/ui/someip_private_field_mutation.rs:24:10
+   |
+24 |     conn.raw = 2;
+   |          ^^^ private field
+
+error[E0616]: field `raw` of struct `ReturnCode` is private
+  --> tests/ui/someip_private_field_mutation.rs:25:8
+   |
+25 |     rc.raw = 9;
+   |        ^^^ private field
+
+error[E0616]: field `service` of struct `RouteKey` is private
+  --> tests/ui/someip_private_field_mutation.rs:28:11
+   |
+28 |     route.service = svc;
+   |           ^^^^^^^ private field
+
+error[E0616]: field `major` of struct `RouteKey` is private
+  --> tests/ui/someip_private_field_mutation.rs:29:11
+   |
+29 |     route.major = ver;
+   |           ^^^^^ private field
+
+error[E0616]: field `resource` of struct `RouteKey` is private
+  --> tests/ui/someip_private_field_mutation.rs:30:11
+   |
+30 |     route.resource = res;
+   |           ^^^^^^^^ private field
+
+error[E0616]: field `service` of struct `ServiceImage` is private
+  --> tests/ui/someip_private_field_mutation.rs:33:9
+   |
+33 |     img.service = svc;
+   |         ^^^^^^^ private field
+
+error[E0616]: field `instance` of struct `ServiceImage` is private
+  --> tests/ui/someip_private_field_mutation.rs:34:9
+   |
+34 |     img.instance = inst;
+   |         ^^^^^^^^ private field
+
+error[E0616]: field `major` of struct `ServiceImage` is private
+  --> tests/ui/someip_private_field_mutation.rs:35:9
+   |
+35 |     img.major = ver;
+   |         ^^^^^ private field
+
+error[E0616]: field `resource` of struct `ServiceImage` is private
+  --> tests/ui/someip_private_field_mutation.rs:36:9
+   |
+36 |     img.resource = res;
+   |         ^^^^^^^^ private field
+
+error[E0616]: field `header` of struct `SomeIpMessage` is private
+  --> tests/ui/someip_private_field_mutation.rs:40:9
+   |
+40 |     msg.header.service_id = 0xFFFF;
+   |         ^^^^^^ private field
+
+error[E0616]: field `body` of struct `SomeIpMessage` is private
+  --> tests/ui/someip_private_field_mutation.rs:41:9
+   |
+41 |     msg.body = &[1, 2, 3];
+   |         ^^^^ private field
+
+error[E0616]: field `field` of struct `IdentifierTable` is private
+  --> tests/ui/someip_private_field_mutation.rs:44:9
+   |
+44 |     tbl.field = IdentifierField::Event;
+   |         ^^^^^ private field
+
+error[E0616]: field `rows` of struct `IdentifierTable` is private
+  --> tests/ui/someip_private_field_mutation.rs:45:9
+   |
+45 |     tbl.rows[0] = IdentifierRow::new(0x7FFF, 0x7FFF);
+   |         ^^^^ private field
+
+error[E0616]: field `len` of struct `IdentifierTable` is private
+  --> tests/ui/someip_private_field_mutation.rs:46:9
+   |
+46 |     tbl.len = 99;
+   |         ^^^ private field
+
+error[E0616]: field `service` of struct `UriMapping` is private
+  --> tests/ui/someip_private_field_mutation.rs:49:13
+   |
+49 |     mapping.service = None;
+   |             ^^^^^^^ private field
+
+error[E0616]: field `method` of struct `UriMapping` is private
+  --> tests/ui/someip_private_field_mutation.rs:50:13
+   |
+50 |     mapping.method = Some(tbl);
+   |             ^^^^^^ private field
+
+error[E0624]: method `map_to_wire` is private
+  --> tests/ui/someip_private_field_mutation.rs:51:21
+   |
+51 |     let _ = mapping.map_to_wire(IdentifierField::Service, 1);
+   |                     ^^^^^^^^^^^ private method
+   |
+  ::: $UP_TRANSPORT_SOMEIP_CORE/src/mapping.rs
+   |
+   |     fn map_to_wire(&self, field: IdentifierField, value: u16) -> Result<u16, MappingError> {
+   |     -------------------------------------------------------------------------------------- private method defined here
+
+error[E0624]: method `map_to_source` is private
+  --> tests/ui/someip_private_field_mutation.rs:52:21
+   |
+52 |     let _ = mapping.map_to_source(IdentifierField::Service, 1);
+   |                     ^^^^^^^^^^^^^ private method
+   |
+  ::: $UP_TRANSPORT_SOMEIP_CORE/src/mapping.rs
+   |
+   |     fn map_to_source(&self, field: IdentifierField, value: u16) -> Result<u16, MappingError> {
+   |     ---------------------------------------------------------------------------------------- private method defined here

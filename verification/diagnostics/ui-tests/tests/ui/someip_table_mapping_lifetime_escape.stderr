@@ -1,0 +1,71 @@
+error[E0597]: `tbl` does not live long enough
+ --> tests/ui/someip_table_mapping_lifetime_escape.rs:7:9
+  |
+5 |     let escaped = {
+  |         ------- borrow later stored here
+6 |         let tbl = IdentifierTable::<4>::try_from_parts(IdentifierField::Method, &[1], &[]).unwrap();
+  |             --- binding `tbl` declared here
+7 |         tbl.rows()
+  |         ^^^ borrowed value does not live long enough
+8 |     };
+  |     - `tbl` dropped here while still borrowed
+
+error[E0597]: `mapping` does not live long enough
+  --> tests/ui/someip_table_mapping_lifetime_escape.rs:16:9
+   |
+13 |     let escaped = {
+   |         ------- borrow later stored here
+14 |         let tbl = IdentifierTable::<4>::try_from_parts(IdentifierField::Method, &[1], &[]).unwrap();
+15 |         let mapping = UriMapping::<4>::identity().with_table(tbl).unwrap();
+   |             ------- binding `mapping` declared here
+16 |         mapping.table(IdentifierField::Method)
+   |         ^^^^^^^ borrowed value does not live long enough
+17 |     };
+   |     - `mapping` dropped here while still borrowed
+
+error[E0597]: `mapping` does not live long enough
+  --> tests/ui/someip_table_mapping_lifetime_escape.rs:25:9
+   |
+22 |     let escaped = {
+   |         ------- borrow later stored here
+23 |         let tbl = IdentifierTable::<4>::try_from_parts(IdentifierField::Method, &[1], &[]).unwrap();
+24 |         let mapping = UriMapping::<4>::identity().with_table(tbl).unwrap();
+   |             ------- binding `mapping` declared here
+25 |         mapping.table(IdentifierField::Method).unwrap().rows()
+   |         ^^^^^^^ borrowed value does not live long enough
+26 |     };
+   |     - `mapping` dropped here while still borrowed
+
+error[E0505]: cannot move out of `tbl` because it is borrowed
+  --> tests/ui/someip_table_mapping_lifetime_escape.rs:33:20
+   |
+31 |     let tbl = IdentifierTable::<4>::try_from_parts(IdentifierField::Method, &[1], &[]).unwrap();
+   |         --- binding `tbl` declared here
+32 |     let rows = tbl.rows();
+   |                --- borrow of `tbl` occurs here
+33 |     let _updated = tbl.with_direct(2).unwrap();
+   |                    ^^^ move out of `tbl` occurs here
+34 |     let _ = rows.len();
+   |             ---- borrow later used here
+   |
+help: consider cloning the value if the performance cost is acceptable
+   |
+32 |     let rows = tbl.clone().rows();
+   |                   ++++++++
+
+error[E0505]: cannot move out of `mapping` because it is borrowed
+  --> tests/ui/someip_table_mapping_lifetime_escape.rs:42:20
+   |
+40 |     let mapping = UriMapping::<4>::identity().with_table(m_tbl).unwrap();
+   |         ------- binding `mapping` declared here
+41 |     let borrowed = mapping.table(IdentifierField::Method);
+   |                    ------- borrow of `mapping` occurs here
+42 |     let _updated = mapping.with_table(s_tbl).unwrap();
+   |                    ^^^^^^^ move out of `mapping` occurs here
+43 |     let _ = borrowed;
+   |             -------- borrow later used here
+   |
+help: consider cloning the value if the performance cost is acceptable
+   |
+41 |     let borrowed = mapping.clone().table(IdentifierField::Method);
+   |                           ++++++++

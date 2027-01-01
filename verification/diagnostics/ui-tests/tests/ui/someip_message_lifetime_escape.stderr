@@ -1,0 +1,58 @@
+error[E0597]: `raw` does not live long enough
+  --> tests/ui/someip_message_lifetime_escape.rs:10:24
+   |
+ 8 |     let escaped = {
+   |         ------- borrow later stored here
+ 9 |         let raw = CLIENT_MAGIC_COOKIE;
+   |             --- binding `raw` declared here
+10 |         decode_message(&raw).unwrap()
+   |                        ^^^^ borrowed value does not live long enough
+11 |     };
+   |     - `raw` dropped here while still borrowed
+
+error[E0597]: `raw` does not live long enough
+  --> tests/ui/someip_message_lifetime_escape.rs:18:24
+   |
+16 |     let escaped = {
+   |         ------- borrow later stored here
+17 |         let raw = CLIENT_MAGIC_COOKIE;
+   |             --- binding `raw` declared here
+18 |         decode_message(&raw).unwrap().body()
+   |                        ^^^^ borrowed value does not live long enough
+19 |     };
+   |     - `raw` dropped here while still borrowed
+
+error[E0597]: `buf` does not live long enough
+  --> tests/ui/someip_message_lifetime_escape.rs:28:33
+   |
+26 |     let escaped = {
+   |         ------- borrow later stored here
+27 |         let buf = [1u8, 2, 3, 4];
+   |             --- binding `buf` declared here
+28 |         SomeIpMessage::new(hdr, &buf)
+   |                                 ^^^^ borrowed value does not live long enough
+29 |     };
+   |     - `buf` dropped here while still borrowed
+
+error[E0506]: cannot assign to `raw[_]` because it is borrowed
+  --> tests/ui/someip_message_lifetime_escape.rs:37:5
+   |
+35 |     let msg = decode_message(&raw).unwrap();
+   |                              ---- `raw[_]` is borrowed here
+36 |     let body = msg.body();
+37 |     raw[0] = 0x00;
+   |     ^^^^^^^^^^^^^ `raw[_]` is assigned to here but it was already borrowed
+38 |     let _ = (body, raw);
+   |              ---- borrow later used here
+
+error[E0597]: `msg` does not live long enough
+  --> tests/ui/someip_message_lifetime_escape.rs:44:9
+   |
+42 |     let escaped = {
+   |         ------- borrow later stored here
+43 |         let msg = decode_message(&CLIENT_MAGIC_COOKIE).unwrap();
+   |             --- binding `msg` declared here
+44 |         msg.header()
+   |         ^^^ borrowed value does not live long enough
+45 |     };
+   |     - `msg` dropped here while still borrowed

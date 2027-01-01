@@ -1,0 +1,111 @@
+error[E0451]: field `raw` of struct `ServiceId` is private
+  --> tests/ui/someip_private_ctors.rs:25:32
+   |
+25 |     let _bad_svc = ServiceId { raw: 0xFFFF };
+   |                                ^^^ private field
+
+error[E0451]: field `raw` of struct `up_transport_someip_core::InstanceId` is private
+  --> tests/ui/someip_private_ctors.rs:26:34
+   |
+26 |     let _bad_inst = InstanceId { raw: 0 };
+   |                                  ^^^ private field
+
+error[E0451]: field `raw` of struct `InterfaceVersion` is private
+  --> tests/ui/someip_private_ctors.rs:27:39
+   |
+27 |     let _bad_ver = InterfaceVersion { raw: 0xFF };
+   |                                       ^^^ private field
+
+error[E0451]: field `raw` of struct `ResourceId` is private
+  --> tests/ui/someip_private_ctors.rs:28:33
+   |
+28 |     let _bad_res = ResourceId { raw: 0 };
+   |                                 ^^^ private field
+
+error[E0451]: field `raw` of struct `ClientId` is private
+  --> tests/ui/someip_private_ctors.rs:29:34
+   |
+29 |     let _bad_client = ClientId { raw: 1 };
+   |                                  ^^^ private field
+
+error[E0451]: field `raw` of struct `SessionId` is private
+  --> tests/ui/someip_private_ctors.rs:30:36
+   |
+30 |     let _bad_session = SessionId { raw: 0 };
+   |                                    ^^^ private field
+
+error[E0451]: field `raw` of struct `ConnectionId` is private
+  --> tests/ui/someip_private_ctors.rs:31:36
+   |
+31 |     let _bad_conn = ConnectionId { raw: 1 };
+   |                                    ^^^ private field
+
+error[E0451]: field `raw` of struct `ReturnCode` is private
+  --> tests/ui/someip_private_ctors.rs:32:32
+   |
+32 |     let _bad_rc = ReturnCode { raw: 0 };
+   |                                ^^^ private field
+
+error[E0451]: fields `header` and `body` of struct `SomeIpMessage` are private
+  --> tests/ui/someip_private_ctors.rs:34:9
+   |
+33 |     let _bad_msg = SomeIpMessage {
+   |                    ------------- in this type
+34 |         header: hdr,
+   |         ^^^^^^ private field
+35 |         body: &[],
+   |         ^^^^ private field
+
+error[E0451]: fields `field`, `rows` and `len` of struct `IdentifierTable` are private
+  --> tests/ui/someip_private_ctors.rs:38:9
+   |
+37 |     let _bad_table = IdentifierTable::<2> {
+   |                      -------------------- in this type
+38 |         field: IdentifierField::Method,
+   |         ^^^^^ private field
+39 |         rows: [IdentifierRow::ZERO; 2],
+   |         ^^^^ private field
+40 |         len: 2,
+   |         ^^^ private field
+
+error[E0451]: fields `service`, `instance`, `major` and `resource` of struct `ServiceImage` are private
+  --> tests/ui/someip_private_ctors.rs:43:9
+   |
+42 |     let _bad_image = ServiceImage {
+   |                      ------------ in this type
+43 |         service: svc,
+   |         ^^^^^^^ private field
+44 |         instance: inst,
+   |         ^^^^^^^^ private field
+45 |         major: ver,
+   |         ^^^^^ private field
+46 |         resource: res,
+   |         ^^^^^^^^ private field
+
+error[E0451]: fields `service`, `major` and `resource` of struct `RouteKey` are private
+  --> tests/ui/someip_private_ctors.rs:49:9
+   |
+48 |     let _bad_route = RouteKey {
+   |                      -------- in this type
+49 |         service: svc,
+   |         ^^^^^^^ private field
+50 |         major: ver,
+   |         ^^^^^ private field
+51 |         resource: res,
+   |         ^^^^^^^^ private field
+
+error[E0451]: fields `service`, `instance`, `major`, `method` and `event` of struct `UriMapping` are private
+  --> tests/ui/someip_private_ctors.rs:54:9
+   |
+53 |     let _bad_mapping = UriMapping::<2> {
+   |                        --------------- in this type
+54 |         service: None,
+   |         ^^^^^^^ private field
+55 |         instance: None,
+   |         ^^^^^^^^ private field
+56 |         major: None,
+   |         ^^^^^ private field
+57 |         method: None,
+   |         ^^^^^^ private field
+58 |         event: None,
+   |         ^^^^^ private field

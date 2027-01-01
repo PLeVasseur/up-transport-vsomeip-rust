@@ -1,0 +1,102 @@
+error[E0277]: the trait bound `IdentifierTable<4>: Copy` is not satisfied
+ --> tests/ui/someip_non_copy_move_semantics.rs:9:18
+  |
+9 |     require_copy(tbl);
+  |     ------------ ^^^ the trait `Copy` is not implemented for `IdentifierTable<4>`
+  |     |
+  |     required by a bound introduced by this call
+  |
+note: required by a bound in `require_copy`
+ --> tests/ui/someip_non_copy_move_semantics.rs:5:20
+  |
+5 | fn require_copy<T: Copy>(_: T) {}
+  |                    ^^^^ required by this bound in `require_copy`
+
+error[E0277]: the trait bound `UriMapping<4>: Copy` is not satisfied
+  --> tests/ui/someip_non_copy_move_semantics.rs:14:18
+   |
+14 |     require_copy(mapping);
+   |     ------------ ^^^^^^^ the trait `Copy` is not implemented for `UriMapping<4>`
+   |     |
+   |     required by a bound introduced by this call
+   |
+note: required by a bound in `require_copy`
+  --> tests/ui/someip_non_copy_move_semantics.rs:5:20
+   |
+ 5 | fn require_copy<T: Copy>(_: T) {}
+   |                    ^^^^ required by this bound in `require_copy`
+
+error[E0382]: borrow of moved value: `tbl`
+  --> tests/ui/someip_non_copy_move_semantics.rs:20:13
+   |
+18 |     let tbl = IdentifierTable::<4>::try_from_parts(IdentifierField::Method, &[1], &[]).unwrap();
+   |         --- move occurs because `tbl` has type `IdentifierTable<4>`, which does not implement the `Copy` trait
+19 |     let moved = tbl;
+   |                 --- value moved here
+20 |     let _ = tbl.len();
+   |             ^^^ value borrowed here after move
+   |
+help: consider cloning the value if the performance cost is acceptable
+   |
+19 |     let moved = tbl.clone();
+   |                    ++++++++
+
+error[E0382]: borrow of moved value: `tbl`
+  --> tests/ui/someip_non_copy_move_semantics.rs:27:13
+   |
+25 |     let tbl = IdentifierTable::<4>::try_from_parts(IdentifierField::Method, &[1], &[]).unwrap();
+   |         --- move occurs because `tbl` has type `IdentifierTable<4>`, which does not implement the `Copy` trait
+26 |     let _updated = tbl.with_direct(2).unwrap();
+   |                        -------------- `tbl` moved due to this method call
+27 |     let _ = tbl.to_wire(1);
+   |             ^^^ value borrowed here after move
+   |
+note: `up_transport_someip_core::IdentifierTable::<N>::with_direct` takes ownership of the receiver `self`, which moves `tbl`
+  --> $UP_TRANSPORT_SOMEIP_CORE/src/table.rs
+   |
+   |     pub fn with_direct(mut self, value: u16) -> Result<Self, TableError> {
+   |                            ^^^^
+help: you can `clone` the value and consume it, but this might not be your desired behavior
+   |
+26 |     let _updated = tbl.clone().with_direct(2).unwrap();
+   |                       ++++++++
+
+error[E0382]: borrow of moved value: `mapping`
+  --> tests/ui/someip_non_copy_move_semantics.rs:34:13
+   |
+32 |     let mapping = UriMapping::<4>::identity();
+   |         ------- move occurs because `mapping` has type `UriMapping<4>`, which does not implement the `Copy` trait
+33 |     let _updated = mapping.with_table(tbl).unwrap();
+   |                            --------------- `mapping` moved due to this method call
+34 |     let _ = mapping.table(IdentifierField::Method);
+   |             ^^^^^^^ value borrowed here after move
+   |
+note: `up_transport_someip_core::UriMapping::<N>::with_table` takes ownership of the receiver `self`, which moves `mapping`
+  --> $UP_TRANSPORT_SOMEIP_CORE/src/mapping.rs
+   |
+   |     pub fn with_table(mut self, tbl: IdentifierTable<N>) -> Result<Self, MappingError> {
+   |                           ^^^^
+help: you can `clone` the value and consume it, but this might not be your desired behavior
+   |
+33 |     let _updated = mapping.clone().with_table(tbl).unwrap();
+   |                           ++++++++
+
+error[E0382]: borrow of moved value: `mapping`
+  --> tests/ui/someip_non_copy_move_semantics.rs:42:13
+   |
+40 |     let mapping = UriMapping::<4>::identity();
+   |         ------- move occurs because `mapping` has type `UriMapping<4>`, which does not implement the `Copy` trait
+41 |     let _deployed = mapping.deploy_for_uri(&uri).unwrap();
+   |                             -------------------- `mapping` moved due to this method call
+42 |     let _ = mapping.to_image(&uri);
+   |             ^^^^^^^ value borrowed here after move
+   |
+note: `up_transport_someip_core::UriMapping::<N>::deploy_for_uri` takes ownership of the receiver `self`, which moves `mapping`
+  --> $UP_TRANSPORT_SOMEIP_CORE/src/mapping.rs
+   |
+   |     pub fn deploy_for_uri(self, uri: &UUri) -> Result<Self, MappingError> {
+   |                           ^^^^
+help: you can `clone` the value and consume it, but this might not be your desired behavior
+   |
+41 |     let _deployed = mapping.clone().deploy_for_uri(&uri).unwrap();
+   |                            ++++++++

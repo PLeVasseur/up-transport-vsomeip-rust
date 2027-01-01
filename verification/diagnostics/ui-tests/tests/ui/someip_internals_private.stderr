@@ -1,0 +1,77 @@
+error[E0603]: module `cookie` is private
+ --> tests/ui/someip_internals_private.rs:2:31
+  |
+2 | use up_transport_someip_core::cookie::is_magic_cookie;
+  |                               ^^^^^^  --------------- function `is_magic_cookie` is not publicly re-exported
+  |                               |
+  |                               private module
+  |
+note: the module `cookie` is defined here
+ --> $UP_TRANSPORT_SOMEIP_CORE/src/lib.rs
+  |
+  | mod cookie;
+  | ^^^^^^^^^^
+
+error[E0603]: module `error` is private
+ --> tests/ui/someip_internals_private.rs:3:31
+  |
+3 | use up_transport_someip_core::error::CodecError;
+  |                               ^^^^^  ---------- enum `CodecError` is not publicly re-exported
+  |                               |
+  |                               private module
+  |
+note: the module `error` is defined here
+ --> $UP_TRANSPORT_SOMEIP_CORE/src/lib.rs
+  |
+  | mod error;
+  | ^^^^^^^^^
+
+error[E0603]: module `header` is private
+ --> tests/ui/someip_internals_private.rs:4:31
+  |
+4 | use up_transport_someip_core::header::read_be_u16;
+  |                               ^^^^^^ private module
+  |
+note: the module `header` is defined here
+ --> $UP_TRANSPORT_SOMEIP_CORE/src/lib.rs
+  |
+  | mod header;
+  | ^^^^^^^^^^
+
+error[E0603]: module `ids` is private
+ --> tests/ui/someip_internals_private.rs:5:31
+  |
+5 | use up_transport_someip_core::ids::ServiceId;
+  |                               ^^^  --------- struct `ServiceId` is not publicly re-exported
+  |                               |
+  |                               private module
+  |
+note: the module `ids` is defined here
+ --> $UP_TRANSPORT_SOMEIP_CORE/src/lib.rs
+  |
+  | mod ids;
+  | ^^^^^^^
+
+error[E0603]: module `mapping` is private
+ --> tests/ui/someip_internals_private.rs:6:31
+  |
+6 | use up_transport_someip_core::mapping::deploy_slot;
+  |                               ^^^^^^^ private module
+  |
+note: the module `mapping` is defined here
+ --> $UP_TRANSPORT_SOMEIP_CORE/src/lib.rs
+  |
+  | mod mapping;
+  | ^^^^^^^^^^^
+
+error[E0603]: module `table` is private
+ --> tests/ui/someip_internals_private.rs:7:31
+  |
+7 | use up_transport_someip_core::table::collect_table_faults_prefix;
+  |                               ^^^^^ private module
+  |
+note: the module `table` is defined here
+ --> $UP_TRANSPORT_SOMEIP_CORE/src/lib.rs
+  |
+  | mod table;
+  | ^^^^^^^^^
