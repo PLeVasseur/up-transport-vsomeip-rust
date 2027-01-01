@@ -19,6 +19,11 @@ under a single `dual-workspace` architecture.
   (`default-features = false`) only, with zero third-party crates and zero
   `up-wire-*` or Protobuf dependencies. Neither `up-core` nor `up-rust` ever
   depends on this repository.
+- **Pinned `up-core` revision:** `safety-core` (along with the diagnostic lanes
+  under `verification/diagnostics/`) currently pins `up-core` to
+  `PLeVasseur/up-rust` commit `f6e85c30465cbfe256e5b81a282293feff104f9f`
+  (`f6e85c30`), which predates the current `up-core` `Tx`/`Rx` contract
+  revision and has not been bumped yet.
 
 ## Layout
 
@@ -44,5 +49,5 @@ Stock compiler and toolchain checks run in `.github/workflows/ci.yml`:
   `unpermitted_axiom_hard_error: true`, `lake check --from-export ... --paranoid`,
   and the standalone Rust-vs-Lean DRT oracle (`lake --no-cache --wfail build
   up-transport-someip-drt` + `UP_TRANSPORT_SOMEIP_DRT_REQUIRE=1 cargo +1.88.0 test
-  --manifest-path verification/diagnostics/drt/Cargo.toml --locked`, 660
-  deterministic vectors plus comparator and live-oracle negative controls).
+  --manifest-path verification/diagnostics/drt/Cargo.toml --locked -- --include-ignored`,
+  660 deterministic vectors plus comparator and live-oracle negative controls).
