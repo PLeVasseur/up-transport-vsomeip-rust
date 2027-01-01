@@ -1,12 +1,13 @@
 -- SPDX-License-Identifier: Apache-2.0
 import UpTransportSomeipCore.Funs
 import UPProtocol.Spec.Transport.SomeIp
+import UPProtocol.Spec.Basics.Status
 
 /-!
 # Shared refinement vocabulary for `up-transport-someip-core`
 
-Maps extracted Aeneas types (`UpTransportSomeipCore`) to the pinned
-`UPProtocol.Spec.Transport.SomeIp` (`UPProtocol.Transport.SomeIp`) specification.
+Maps extracted Aeneas types (`UpTransportSomeipCore`) to the pinned live `v0.12.1`
+`UPProtocol.Spec.Transport.SomeIp` and `UPProtocol.Spec.Basics.Status` specifications.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -14,7 +15,7 @@ open UPProtocol.Transport
 
 namespace UpTransportSomeipCoreProofs
 
-theorem ok_of_spec {α} {m : Result α} {p : α → Prop} (h : WP.spec m p) :
+theorem ok_of_spec {α : Type} {m : Result α} {p : α → Prop} (h : WP.spec m p) :
     ∃ r, m = ok r ∧ p r := by
   revert h
   refine Result.cases (motive := fun m => WP.spec m p → ∃ r, m = ok r ∧ p r) m ?_ ?_ ?_
@@ -98,9 +99,143 @@ theorem usize_sadd_val (a b : Usize) :
   rw [hmax]
   exact Nat.mod_eq_of_lt (by rw [UScalar.size_def] at hm; omega)
 
-theorem slice_len_le_max {α} (s : Slice α) : s.length ≤ Usize.max := by
+theorem slice_len_le_max {α : Type} (s : Slice α) : s.length ≤ Usize.max := by
   have := s.property
   simp [Slice.length] at *
+
+private theorem byte_or_shl8 (a b w : Nat) (hw : 8 ≤ w) (ha : a < 2 ^ 8) (hb : b * 2 ^ 8 < 2 ^ w) :
+    (a % 2 ^ w) ||| ((b % 2 ^ w) <<< 8 % 2 ^ w) = b * 2 ^ 8 + a := by
+  have hpow : 2 ^ 8 ≤ 2 ^ w := Nat.pow_le_pow_right (by omega) hw
+  have hbw : b < 2 ^ w := by omega
+  rw [Nat.mod_eq_of_lt (by omega : a < 2 ^ w),
+    Nat.mod_eq_of_lt hbw, Nat.shiftLeft_eq, Nat.mod_eq_of_lt hb,
+    Nat.mul_comm b (2 ^ 8), Nat.or_comm, ← Nat.two_pow_add_eq_or_of_lt ha]
+
+/-- Exact natural value of `u16::from_be_bytes([hi, lo])`. -/
+theorem u16_from_be_bytes_val (hi lo : U8) :
+    (core.num.U16.from_be_bytes (Array.make 2#usize [hi, lo])).val = hi.val * 256 + lo.val := by
+  have hhi : hi.val < 2 ^ 8 := by scalar_tac
+  have hlo : lo.val < 2 ^ 8 := by scalar_tac
+  have h0 : (core.num.U16.from_be_bytes (Array.make 2#usize [hi, lo])).val =
+      (core.num.U16.from_be_bytes (Array.make 2#usize [hi, lo])).bv.toNat := rfl
+  rw [h0, core.num.U16.from_be_bytes, BitVec.toNat_cast]
+  change (BitVec.fromLEBytes [lo.bv, hi.bv]).toNat = hi.val * 256 + lo.val
+  simp only [BitVec.fromLEBytes, BitVec.toNat_or, BitVec.toNat_setWidth,
+    BitVec.toNat_shiftLeft, BitVec.toNat_ofNat]
+  change (lo.val % 2 ^ 16) ||| (((hi.val % 2 ^ 8 ||| 0 <<< 8 % 2 ^ 8) % 2 ^ 16) <<< 8 % 2 ^ 16) =
+    hi.val * 256 + lo.val
+  have hz : 0 <<< 8 % 2 ^ 8 = 0 := by decide
+  rw [hz, Nat.or_zero, Nat.mod_eq_of_lt hhi,
+    byte_or_shl8 lo.val hi.val 16 (by omega) hlo (by omega)]
+  omega
+
+/-- Exact natural value of `u32::from_be_bytes([b0, b1, b2, b3])`. -/
+theorem u32_from_be_bytes_val (b0 b1 b2 b3 : U8) :
+    (core.num.U32.from_be_bytes (Array.make 4#usize [b0, b1, b2, b3])).val =
+      ((b0.val * 256 + b1.val) * 256 + b2.val) * 256 + b3.val := by
+  have h0b : b0.val < 2 ^ 8 := by scalar_tac
+  have h1b : b1.val < 2 ^ 8 := by scalar_tac
+  have h2b : b2.val < 2 ^ 8 := by scalar_tac
+  have h3b : b3.val < 2 ^ 8 := by scalar_tac
+  have hv : (core.num.U32.from_be_bytes (Array.make 4#usize [b0, b1, b2, b3])).val =
+      (core.num.U32.from_be_bytes (Array.make 4#usize [b0, b1, b2, b3])).bv.toNat := rfl
+  rw [hv, core.num.U32.from_be_bytes, BitVec.toNat_cast]
+  change (BitVec.fromLEBytes [b3.bv, b2.bv, b1.bv, b0.bv]).toNat = _
+  simp only [BitVec.fromLEBytes, BitVec.toNat_or,
+    BitVec.toNat_setWidth, BitVec.toNat_shiftLeft, BitVec.toNat_ofNat]
+  change (b3.val % 2 ^ 32) |||
+    (((b2.val % 2 ^ 24 |||
+      (((b1.val % 2 ^ 16 |||
+        (((b0.val % 2 ^ 8 ||| 0 <<< 8 % 2 ^ 8) % 2 ^ 16) <<< 8 % 2 ^ 16)) % 2 ^ 24)
+        <<< 8 % 2 ^ 24)) % 2 ^ 32) <<< 8 % 2 ^ 32) = _
+  have hz : 0 <<< 8 % 2 ^ 8 = 0 := by decide
+  rw [hz, Nat.or_zero, Nat.mod_eq_of_lt h0b,
+    byte_or_shl8 b1.val b0.val 16 (by omega) h1b (by omega),
+    byte_or_shl8 b2.val (b0.val * 2 ^ 8 + b1.val) 24 (by omega) h2b (by omega),
+    byte_or_shl8 b3.val ((b0.val * 2 ^ 8 + b1.val) * 2 ^ 8 + b2.val) 32 (by omega) h3b (by omega)]
+  omega
+
+/-- Exact big-endian byte decomposition of `u16::to_be_bytes`. -/
+theorem u16_to_be_bytes_eq (x : U16) :
+    ∃ b0 b1 : U8,
+      Array.index_usize (core.num.U16.to_be_bytes x) 0#usize = ok b0 ∧
+      Array.index_usize (core.num.U16.to_be_bytes x) 1#usize = ok b1 ∧
+      b0.val = x.val / 256 ∧ b1.val = x.val % 256 := by
+  let b0 : U8 := @UScalar.mk .U8 ((x.bv >>> 8).setWidth 8)
+  let b1 : U8 := @UScalar.mk .U8 (x.bv.setWidth 8)
+  have hbytes : (core.num.U16.to_be_bytes x).val = [b0, b1] := by
+    simp [b0, b1, core.num.U16.to_be_bytes, BitVec.toBEBytes, BitVec.toLEBytes]
+  refine ⟨b0, b1, ?_, ?_, ?_, ?_⟩
+  · simp [Array.index_usize, hbytes]
+  · simp [Array.index_usize, hbytes]
+  · change ((x.bv >>> 8).setWidth 8).toNat = x.val / 256
+    have hx : x.val < 65536 := by scalar_tac
+    simp only [BitVec.toNat_setWidth, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
+    exact Nat.mod_eq_of_lt (by change x.val / 2 ^ 8 < 2 ^ 8; omega)
+  · change (x.bv.setWidth 8).toNat = x.val % 256
+    simp [BitVec.toNat_setWidth]
+
+/-- Exact big-endian byte decomposition of `u32::to_be_bytes`. -/
+theorem u32_to_be_bytes_eq (x : U32) :
+    ∃ b0 b1 b2 b3 : U8,
+      Array.index_usize (core.num.U32.to_be_bytes x) 0#usize = ok b0 ∧
+      Array.index_usize (core.num.U32.to_be_bytes x) 1#usize = ok b1 ∧
+      Array.index_usize (core.num.U32.to_be_bytes x) 2#usize = ok b2 ∧
+      Array.index_usize (core.num.U32.to_be_bytes x) 3#usize = ok b3 ∧
+      b0.val = x.val / 16777216 ∧
+      b1.val = (x.val / 65536) % 256 ∧
+      b2.val = (x.val / 256) % 256 ∧
+      b3.val = x.val % 256 := by
+  let b0 : U8 := @UScalar.mk .U8 (((((x.bv >>> 8).setWidth 24 >>> 8).setWidth 16) >>> 8).setWidth 8)
+  let b1 : U8 := @UScalar.mk .U8 (((x.bv >>> 8).setWidth 24 >>> 8).setWidth 8)
+  let b2 : U8 := @UScalar.mk .U8 ((x.bv >>> 8).setWidth 8)
+  let b3 : U8 := @UScalar.mk .U8 (x.bv.setWidth 8)
+  have hbytes : (core.num.U32.to_be_bytes x).val = [b0, b1, b2, b3] := by
+    simp [b0, b1, b2, b3, core.num.U32.to_be_bytes, BitVec.toBEBytes, BitVec.toLEBytes]
+  have hx : x.val < 2 ^ 32 := by scalar_tac
+  refine ⟨b0, b1, b2, b3, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp [Array.index_usize, hbytes]
+  · simp [Array.index_usize, hbytes]
+  · simp [Array.index_usize, hbytes]
+  · simp [Array.index_usize, hbytes]
+  · change (((((x.bv >>> 8).setWidth 24 >>> 8).setWidth 16) >>> 8).setWidth 8).toNat = x.val / 16777216
+    simp only [BitVec.toNat_setWidth, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
+    change (((((x.val / 256) % 16777216) / 256) % 65536) / 256) % 256 = x.val / 16777216
+    omega
+  · change (((x.bv >>> 8).setWidth 24 >>> 8).setWidth 8).toNat = (x.val / 65536) % 256
+    simp only [BitVec.toNat_setWidth, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
+    change (((x.val / 256) % 16777216) / 256) % 256 = (x.val / 65536) % 256
+    omega
+  · change ((x.bv >>> 8).setWidth 8).toNat = (x.val / 256) % 256
+    simp only [BitVec.toNat_setWidth, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
+    rfl
+  · change (x.bv.setWidth 8).toNat = x.val % 256
+    simp [BitVec.toNat_setWidth]
+
+/-- Map extracted `up_core::status::UCode` to live spec `UPProtocol.UCode`. -/
+def absUCode : UpTransportSomeipCore.up_core.status.UCode → UPProtocol.UCode
+  | .Ok => .ok
+  | .Cancelled => .cancelled
+  | .Unknown => .unknown
+  | .InvalidArgument => .invalidArgument
+  | .DeadlineExceeded => .deadlineExceeded
+  | .NotFound => .notFound
+  | .AlreadyExists => .alreadyExists
+  | .PermissionDenied => .permissionDenied
+  | .ResourceExhausted => .resourceExhausted
+  | .FailedPrecondition => .failedPrecondition
+  | .Aborted => .aborted
+  | .OutOfRange => .outOfRange
+  | .Unimplemented => .unimplemented
+  | .Internal => .internal
+  | .Unavailable => .unavailable
+  | .DataLoss => .dataLoss
+  | .Unauthenticated => .unauthenticated
+
+/-- Map extracted `up_core::status::RefusalCode` to spec `UPProtocol.Basics.refusal?`. -/
+def absRefusal? (r : UpTransportSomeipCore.up_core.status.RefusalCode) :
+    Option UPProtocol.Basics.RefusalCode :=
+  UPProtocol.Basics.refusal? (absUCode r.refused_code)
 
 /-- Well-formedness invariant of a wire `RouteKey`: every field lies in `SomeIp.wireDomain`. -/
 def RouteKeyWf (rk : UpTransportSomeipCore.mapping.RouteKey) : Prop :=
@@ -166,14 +301,14 @@ def absContext (srv rem : SomeIp.Endpoint) (ctx : UpTransportSomeipCore.ids.Unit
       | .FromClient => false
       | .FromServer => true }
 
-theorem set_opt_some {α} (l : List α) (i : Nat) (v : α) :
+theorem set_opt_some {α : Type} (l : List α) (i : Nat) (v : α) :
     l.set_opt i (some v) = l.set i v := by
   induction l generalizing i with
   | nil => rfl
   | cons hd tl ih =>
     cases i <;> simp [List.set_opt, ih]
 
-theorem set_opt_none {α} (l : List α) (i : Nat) :
+theorem set_opt_none {α : Type} (l : List α) (i : Nat) :
     l.set_opt i none = l := by
   induction l generalizing i with
   | nil => rfl
@@ -193,26 +328,6 @@ theorem read_byte_or_zero_spec (s : Slice U8) (idx : Usize) :
   · next h =>
     have hge : ¬ idx.val < s.val.length := h
     simp [hge, WP.spec_ok]
-
-/-- Helper: `write_array_byte` sets index `idx` when `< 16`, preserving length and all other bytes. -/
-theorem write_array_byte_spec (out : Array U8 16#usize) (idx : Usize) (val : U8) :
-    UpTransportSomeipCore.header.write_array_byte out idx val ⦃ out' =>
-      out'.val = if idx.val < 16 then out.val.set idx.val val else out.val ⦄ := by
-  unfold UpTransportSomeipCore.header.write_array_byte
-  simp only [lift, bind_ok, Array.to_slice_mut, core.slice.Slice.get_mut]
-  split
-  · next h =>
-    have h16 : idx.val < 16 := by
-      have hp := out.property
-      simp at h hp
-      omega
-    simp [h16, WP.spec_ok, set_opt_some]
-  · next h =>
-    have h16 : ¬ idx.val < 16 := by
-      have hp := out.property
-      simp at h hp
-      omega
-    simp [h16, WP.spec_ok, set_opt_none]
 
 /-- Helper: `write_slice_byte` sets index `idx` when `< out.length`, preserving length and other bytes. -/
 theorem write_slice_byte_spec (out : Slice U8) (idx : Usize) (val : U8) :

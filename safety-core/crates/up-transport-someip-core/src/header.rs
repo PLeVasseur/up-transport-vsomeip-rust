@@ -3,7 +3,9 @@
 //! (`UPProtocol.Spec.Transport.SomeIp` `Wire`, `Wire.bytes`, `number`, `parse`, `answerSlot`).
 
 use crate::error::CodecError;
-use crate::ids::{ClientId, MessageType, ResourceKind, ReturnCode, SessionId};
+use crate::ids::{
+    is_wire_valid, ClientId, IdentifierField, MessageType, ResourceKind, ReturnCode, SessionId,
+};
 use crate::mapping::RouteKey;
 #[cfg(not(charon))]
 use core::fmt;
@@ -17,13 +19,7 @@ pub const SOMEIP_PROTOCOL_VERSION: u8 = 1;
 /// Minimum valid SOME/IP `Length` field (8 bytes: RequestID + protocol/interface/type/code).
 pub const SOMEIP_MIN_LENGTH_FIELD: u32 = 8;
 
-/// Largest payload length for which `payload_len + 8 <= u32::MAX`.
-const MAX_PAYLOAD_LEN_U64: u64 = 0xFFFF_FFF7;
-
 /// 16-byte SOME/IP header in host-order numeric fields (`SomeIp.Wire` header portion).
-///
-/// Fields stay raw numeric values so malformed inbound headers remain classifiable in
-/// downstream admission stages.
 #[must_use]
 #[derive(Copy, Clone)]
 #[cfg_attr(not(charon), derive(Debug, PartialEq, Eq, Hash))]
@@ -300,16 +296,12 @@ impl fmt::Debug for SomeIpMessage<'_> {
 ///
 /// Returns [`CodecError::PayloadLengthOverflow`] when `payload_len > u32::MAX - 8`.
 pub const fn checked_wire_length(payload_len: usize) -> Result<u32, CodecError> {
-    if (payload_len as u64) > MAX_PAYLOAD_LEN_U64 {
-        Err(CodecError::PayloadLengthOverflow)
-    } else {
-        Ok((payload_len as u32).wrapping_add(SOMEIP_MIN_LENGTH_FIELD))
-    }
-}
-
-fn write_array_byte(out: &mut [u8; SOMEIP_HEADER_LEN], idx: usize, val: u8) {
-    if let Some(slot) = out.as_mut_slice().get_mut(idx) {
-        *slot = val;
+    match up_core::platform::usize_to_u32(payload_len) {
+        Some(len32) => match len32.checked_add(SOMEIP_MIN_LENGTH_FIELD) {
+            Some(total) => Ok(total),
+            None => Err(CodecError::PayloadLengthOverflow),
+        },
+        None => Err(CodecError::PayloadLengthOverflow),
     }
 }
 
@@ -327,37 +319,46 @@ fn read_byte_or_zero(input: &[u8], idx: usize) -> u8 {
 }
 
 fn read_be_u16(input: &[u8], offset: usize) -> u16 {
-    let hi = read_byte_or_zero(input, offset) as u16;
-    let lo = read_byte_or_zero(input, offset.wrapping_add(1)) as u16;
-    hi.wrapping_shl(8) | lo
+    u16::from_be_bytes([
+        read_byte_or_zero(input, offset),
+        read_byte_or_zero(input, offset.wrapping_add(1)),
+    ])
 }
 
 fn read_be_u32(input: &[u8], offset: usize) -> u32 {
-    let b0 = read_byte_or_zero(input, offset) as u32;
-    let b1 = read_byte_or_zero(input, offset.wrapping_add(1)) as u32;
-    let b2 = read_byte_or_zero(input, offset.wrapping_add(2)) as u32;
-    let b3 = read_byte_or_zero(input, offset.wrapping_add(3)) as u32;
-    b0.wrapping_shl(24) | b1.wrapping_shl(16) | b2.wrapping_shl(8) | b3
+    u32::from_be_bytes([
+        read_byte_or_zero(input, offset),
+        read_byte_or_zero(input, offset.wrapping_add(1)),
+        read_byte_or_zero(input, offset.wrapping_add(2)),
+        read_byte_or_zero(input, offset.wrapping_add(3)),
+    ])
 }
 
 /// Serialize `hdr` into exact 16-byte big-endian network order (`SomeIp.Wire.bytes` header).
 pub fn encode_header_into(hdr: &SomeIpHeader, out: &mut [u8; SOMEIP_HEADER_LEN]) {
-    write_array_byte(out, 0, hdr.service_id.wrapping_shr(8) as u8);
-    write_array_byte(out, 1, hdr.service_id as u8);
-    write_array_byte(out, 2, hdr.method_or_event_id.wrapping_shr(8) as u8);
-    write_array_byte(out, 3, hdr.method_or_event_id as u8);
-    write_array_byte(out, 4, hdr.length.wrapping_shr(24) as u8);
-    write_array_byte(out, 5, hdr.length.wrapping_shr(16) as u8);
-    write_array_byte(out, 6, hdr.length.wrapping_shr(8) as u8);
-    write_array_byte(out, 7, hdr.length as u8);
-    write_array_byte(out, 8, hdr.client_id.wrapping_shr(8) as u8);
-    write_array_byte(out, 9, hdr.client_id as u8);
-    write_array_byte(out, 10, hdr.session_id.wrapping_shr(8) as u8);
-    write_array_byte(out, 11, hdr.session_id as u8);
-    write_array_byte(out, 12, hdr.protocol_version);
-    write_array_byte(out, 13, hdr.interface_version);
-    write_array_byte(out, 14, hdr.message_type);
-    write_array_byte(out, 15, hdr.return_code);
+    let [s0, s1] = hdr.service_id.to_be_bytes();
+    let [r0, r1] = hdr.method_or_event_id.to_be_bytes();
+    let [l0, l1, l2, l3] = hdr.length.to_be_bytes();
+    let [c0, c1] = hdr.client_id.to_be_bytes();
+    let [se0, se1] = hdr.session_id.to_be_bytes();
+    *out = [
+        s0,
+        s1,
+        r0,
+        r1,
+        l0,
+        l1,
+        l2,
+        l3,
+        c0,
+        c1,
+        se0,
+        se1,
+        hdr.protocol_version,
+        hdr.interface_version,
+        hdr.message_type,
+        hdr.return_code,
+    ];
 }
 
 /// Validate and serialize `hdr` + `payload` into `out` (`SomeIp.Wire.bytes`), returning the
@@ -367,14 +368,15 @@ pub fn encode_header_into(hdr: &SomeIpHeader, out: &mut [u8; SOMEIP_HEADER_LEN])
 /// unchanged. On `Ok(n)`, any tail `out[n..]` beyond the message is left untouched.
 ///
 /// ```
+/// use up_core::platform::u32_to_usize;
 /// use up_transport_someip_core::{
 ///     checked_wire_length, encode_message_into, ClientId, CodecError, RouteKey, SessionId,
 ///     SomeIpHeader,
 /// };
 ///
-/// assert_eq!(checked_wire_length((u32::MAX as usize) - 8), Ok(u32::MAX));
+/// assert_eq!(checked_wire_length(u32_to_usize(u32::MAX).wrapping_sub(8)), Ok(u32::MAX));
 /// assert_eq!(
-///     checked_wire_length((u32::MAX as usize) - 7),
+///     checked_wire_length(u32_to_usize(u32::MAX).wrapping_sub(7)),
 ///     Err(CodecError::PayloadLengthOverflow)
 /// );
 ///
@@ -439,12 +441,19 @@ pub fn encode_message_into(
     Ok(needed)
 }
 
-/// Decode one framed SOME/IP header and borrowed payload view (`SomeIp.parse`), retaining the
-/// declared `length` field verbatim for downstream admission checks.
+/// Decode and validate one framed SOME/IP header and borrowed payload view (`SomeIp.parse`
+/// plus framing, protocol-version, interface-version, and message-type validation).
 ///
 /// # Errors
 ///
-/// Returns [`CodecError::InputTooShort`] when `input.len() < 16`.
+/// * [`CodecError::InputTooShort`] when `input.len() < 16`.
+/// * [`CodecError::InvalidLengthField`] when `header.length < 8`.
+/// * [`CodecError::PayloadLengthOverflow`] when `(input.len() - 16) + 8 > u32::MAX`.
+/// * [`CodecError::LengthFieldMismatch`] when `header.length != (input.len() - 16) + 8`.
+/// * [`CodecError::InvalidProtocolVersion`] when `header.protocol_version != 1`.
+/// * [`CodecError::InvalidInterfaceVersion`] when `header.interface_version == 0xFF`.
+/// * [`CodecError::InvalidMessageType`] when `header.message_type` is not a standard
+///   [`MessageType`].
 pub fn decode_message(input: &[u8]) -> Result<SomeIpMessage<'_>, CodecError> {
     if input.len() < SOMEIP_HEADER_LEN {
         return Err(CodecError::InputTooShort {
@@ -464,11 +473,38 @@ pub fn decode_message(input: &[u8]) -> Result<SomeIpMessage<'_>, CodecError> {
         message_type: read_byte_or_zero(input, 14),
         return_code: read_byte_or_zero(input, 15),
     };
-    match input.get(SOMEIP_HEADER_LEN..) {
-        Some(tail) => Ok(SomeIpMessage::new(header, tail)),
-        None => Err(CodecError::InputTooShort {
-            actual: input.len(),
-            minimum: SOMEIP_HEADER_LEN,
-        }),
+    let tail = match input.get(SOMEIP_HEADER_LEN..) {
+        Some(tail) => tail,
+        None => {
+            return Err(CodecError::InputTooShort {
+                actual: input.len(),
+                minimum: SOMEIP_HEADER_LEN,
+            });
+        }
+    };
+    if header.length < SOMEIP_MIN_LENGTH_FIELD {
+        return Err(CodecError::InvalidLengthField(header.length));
     }
+    let expected = match checked_wire_length(tail.len()) {
+        Ok(v) => v,
+        Err(e) => return Err(e),
+    };
+    if header.length != expected {
+        return Err(CodecError::LengthFieldMismatch {
+            declared: header.length,
+            expected,
+        });
+    }
+    if header.protocol_version != SOMEIP_PROTOCOL_VERSION {
+        return Err(CodecError::InvalidProtocolVersion(header.protocol_version));
+    }
+    if !is_wire_valid(IdentifierField::Major, u16::from(header.interface_version)) {
+        return Err(CodecError::InvalidInterfaceVersion(
+            header.interface_version,
+        ));
+    }
+    if header.parsed_message_type().is_none() {
+        return Err(CodecError::InvalidMessageType(header.message_type));
+    }
+    Ok(SomeIpMessage::new(header, tail))
 }

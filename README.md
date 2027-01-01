@@ -26,18 +26,19 @@ There is never a top-level `Cargo.toml` and never a `safety-bindings/` workspace
 
 | Path | Contents |
 |---|---|
-| `safety-core/` | Rust Edition 2021, MSRV 1.88, `#![no_std]`, `#![forbid(unsafe_code)]`, zero third-party dependencies, own `Cargo.lock`. Houses `up-transport-someip-core` (`pure-core` profile; switches to `dual-workspace` when `qm/` lands). |
-| `qm/` | (planned) `qm/` is the non-safety-critical Rust Edition 2024 `std` workspace with its own `Cargo.lock` and no formal extraction. QM denotes ISO 26262 Quality Management scope and makes no certification claim. Hosts `up-transport-vsomeip` and depends directly on `safety-core` crates through Cargo. |
-| `proofs/` | Lean 4 (`v4.36.0`) refinement proofs of the Charon/Aeneas extraction of `safety-core` against the pinned read-only `UPProtocol.Spec` specification (`SPEC_PIN = 695061f8`). |
-| `verification/` | Slice manifests, frozen proof obligations, differential oracle adapters, and bare-metal ELF/QEMU probes for `up-verify-harness`. |
+| `safety-core/` | Rust Edition 2021, MSRV 1.88 (`rust-toolchain.toml`), `#![no_std]`, `#![forbid(unsafe_code)]`, zero third-party dependencies, own `Cargo.lock`, workspace `clippy.toml`. Houses `up-transport-someip-core`. |
+| `qm/` | (planned) Non-safety-critical Rust Edition 2024 `std` workspace with its own `Cargo.lock` and no formal extraction. QM denotes ISO 26262 Quality Management scope and makes no certification claim. |
+| `proofs/` | Lean 4 (`v4.36.0`) refinement proofs of the Charon/Aeneas extraction of `safety-core` against the live pinned `up-spec-lean4` `v0.12.1` (`SPEC_PIN.json` = `ef16835a8a83b422f54e35fefe436079d826e693`). |
+| `verification/elf/` | Bare-metal ELF probe (`probe.rs`) and `QEMU_EMULATED_ONLY` smoke harness (`smoke.rs`) for 5-ISA `up-elf-check` (`<= 4096 B` stack budget). |
 
 ## Verification
 
-Each slice is checked through the pinned `up-verify-harness`: git and fork guards,
-workspace boundaries, `cargo fmt`, Clippy with `-D warnings`, `-F unsafe_code`,
-stable tests and doctests, MSRV 1.88 all-target tests, 4-target Miri (`x86_64`,
-`i686`, `s390x`, `powerpc`), Charon (`--cfg charon`) + Aeneas (`-impl-namespace`)
-extraction and Lean 4 proofs (`leanchecker --fresh` and kernel axiom sweep), differential oracle
-checks with compiling production mutants, and multi-architecture bare-metal ELF
-audits with `QEMU_EMULATED_ONLY` smoke runs. Crate-level `[lints.rustdoc]` denies
-broken or private intra-doc links and invalid Rust codeblocks when building docs.
+Stock compiler and toolchain checks run in `.github/workflows/ci.yml`:
+- Rust (`PLeVasseur/up-verify-harness` `rust-stock.yml`): `cargo fmt --check`,
+  `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked`,
+  `cargo deny check`, `cargo doc` with `-D warnings`, and 5-ISA bare-metal
+  `up-elf-check` (`thumbv7em`, `riscv32imac`, `aarch64`, `armv7r`, `armv8r`)
+  with `QEMU_EMULATED_ONLY` smoke runs.
+- Lean 4: `lake --no-cache --wfail build`, `SPEC_PIN.json` commit check,
+  `up-lean-check proofs --non-neutral`, `nanoda_bin` kernel replay with
+  `unpermitted_axiom_hard_error: true`, and `lake check --from-export ... --paranoid`.

@@ -9,9 +9,10 @@ import UpTransportSomeipCoreProofs.Table
 Refines:
 - `mapping::ServiceImage::try_new` and `mapping::RouteKey::{method, event, try_from_parts}`
   against `UPProtocol.Transport.SomeIp.wireDomain`
-- `mapping::UriMapping::{identity, with_table, deploy_for_uri, map_to_wire, map_from_wire,
+- `mapping::UriMapping::{identity, with_table, deploy_for_uri, table, map_to_wire, map_to_source,
   to_image, to_uri}` against `UPProtocol.Transport.SomeIp.{wireDomain, sourceDomain,
   translate, deployed, Image}`
+- `mapping::ServiceImage::{service, instance, major, resource, route_key}` against `absImage`
 -/
 
 open Aeneas Aeneas.Std Result
@@ -306,6 +307,36 @@ private theorem uuri_new_ok (authority : up_core.uri.AuthorityName) (tid iid : U
     omega
   simp only [bind_ok, lift, hlen, ↓reduceIte, hv, hiv_ok, hne]
 
+private theorem u16_from_be_u8_eq_cast (x : U8) :
+    core.num.U16.from_be_bytes (Array.make 2#usize [0#u8, x]) = UScalar.cast .U16 x := by
+  apply UScalar.eq_of_val_eq
+  rw [u16_from_be_bytes_val]
+  have hx : (UScalar.cast .U16 x).val = x.val := by scalar_tac
+  have h0 : (0#u8).val = 0 := rfl
+  omega
+
+private theorem from_u16_u8_eq_cast (x : U8) :
+    core.convert.num.FromU16U8.from x = UScalar.cast .U16 x := by
+  apply UScalar.eq_of_val_eq
+  rw [core.convert.num.FromU16U8.from_val_eq]
+  scalar_tac
+
+private theorem u16_to_be_bytes_lt_255 (v : U16) (hv : v.val < 255) :
+    ∃ maj_hi maj_lo : U8,
+      Array.index_usize (core.num.U16.to_be_bytes v) 0#usize = ok maj_hi ∧
+      Array.index_usize (core.num.U16.to_be_bytes v) 1#usize = ok maj_lo ∧
+      (maj_hi != 0#u8) = false ∧
+      ¬ (maj_lo > 254#u8) ∧
+      maj_lo.val = v.val := by
+  obtain ⟨maj_hi, maj_lo, hhi_ok, hlo_ok, hhi_val, hlo_val⟩ := u16_to_be_bytes_eq v
+  have hhi0 : maj_hi = 0#u8 := UScalar.eq_of_val_eq (by change maj_hi.val = 0; omega)
+  have hlo : maj_lo.val = v.val := by omega
+  have hnot_gt : ¬ (maj_lo > 254#u8) := by
+    intro hgt
+    have : maj_lo.val > 254 := hgt
+    omega
+  exact ⟨maj_hi, maj_lo, hhi_ok, hlo_ok, by rw [hhi0]; rfl, hnot_gt, hlo⟩
+
 /-- `mapping::ServiceImage::try_new` enforces `SomeIp.wireDomain` on every field and
     preserves exact component values on `Ok`. -/
 theorem service_image_try_new_refines (service : ids.ServiceId) (inst : ids.InstanceId)
@@ -340,7 +371,7 @@ theorem service_image_try_new_refines (service : ids.ServiceId) (inst : ids.Inst
             e = .NoWireImage .Event resource.raw)))) := by
   unfold mapping.ServiceImage.impl.try_new
   simp only [ids.ServiceId.impl.get, ids.InstanceId.impl.get, ids.InterfaceVersion.impl.get,
-    ids.ResourceId.impl.get, ids.ResourceId.impl.kind, lift, bind_ok]
+    ids.ResourceId.impl.get, ids.ResourceId.impl.kind, lift, bind_ok, u16_from_be_u8_eq_cast]
   obtain ⟨bs, hbs, hseq⟩ := is_wire_valid_refines .Service service.raw
   dsimp only [absField] at hseq
   rw [hbs]; simp only [bind_ok]
@@ -400,6 +431,31 @@ theorem service_image_try_new_refines (service : ids.ServiceId) (inst : ids.Inst
             exact ⟨_, rfl, ⟨hseq.symm, hieq.symm, hmeq.symm, Or.inr hreq.symm⟩,
               rfl, rfl, rfl, rfl, hseq.symm, hieq.symm, hmeq.symm, by simp [hgev, hreq.symm]⟩
 
+/-- `mapping::ServiceImage::{service, instance, major, resource}` project exact `SomeIp.Image` fields. -/
+theorem service_image_accessors_refines (img : mapping.ServiceImage) :
+    ∃ s i m r,
+      mapping.ServiceImage.impl.service img = ok s ∧
+      mapping.ServiceImage.impl.instance img = ok i ∧
+      mapping.ServiceImage.impl.major img = ok m ∧
+      mapping.ServiceImage.impl.resource img = ok r ∧
+      UInt16.ofNat s.raw.val = (absImage img).service ∧
+      UInt16.ofNat i.raw.val = (absImage img).instanceId ∧
+      UInt8.ofNat m.raw.val = (absImage img).major ∧
+      UInt16.ofNat r.raw.val = (absImage img).resource := by
+  exact ⟨img.service, img.instance, img.major, img.resource,
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- `mapping::ServiceImage::route_key` projects a well-formed `RouteKey` preserving
+    `service`, `major`, and `resource` from `SomeIp.Image`. -/
+theorem service_image_route_key_refines (img : mapping.ServiceImage) (hwf : ServiceImageWf img) :
+    ∃ rk, mapping.ServiceImage.impl.route_key img = ok rk ∧
+      RouteKeyWf rk ∧
+      UInt16.ofNat rk.service.raw.val = (absImage img).service ∧
+      UInt8.ofNat rk.major.raw.val = (absImage img).major ∧
+      UInt16.ofNat rk.resource.raw.val = (absImage img).resource := by
+  exact ⟨{ service := img.service, major := img.major, resource := img.resource },
+    rfl, ⟨hwf.1, hwf.2.2.1, hwf.2.2.2⟩, rfl, rfl, rfl⟩
+
 /-- `mapping::RouteKey::try_from_parts` enforces `SomeIp.wireDomain` on service, major, and
     resource (according to method/event kind) and preserves exact fields on `Ok`. -/
 theorem route_key_try_from_parts_refines (service : ids.ServiceId)
@@ -427,7 +483,7 @@ theorem route_key_try_from_parts_refines (service : ids.ServiceId)
             e = .NoWireImage .Event resource.raw)))) := by
   unfold mapping.RouteKey.impl.try_from_parts
   simp only [ids.ServiceId.impl.get, ids.InterfaceVersion.impl.get,
-    ids.ResourceId.impl.get, ids.ResourceId.impl.kind, lift, bind_ok]
+    ids.ResourceId.impl.get, ids.ResourceId.impl.kind, lift, bind_ok, u16_from_be_u8_eq_cast]
   obtain ⟨bs, hbs, hseq⟩ := is_wire_valid_refines .Service service.raw
   dsimp only [absField] at hseq
   rw [hbs]; simp only [bind_ok]
@@ -513,7 +569,7 @@ theorem route_key_method_refines (service : U16) (major : U8) (method_id : U16) 
     rw [he2]
     cases hm : SomeIp.wireDomain .major major.val with
     | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, lift, bind_ok]
+      simp only [Bool.false_eq_true, ↓reduceIte, lift, bind_ok, u16_from_be_u8_eq_cast]
       exact ⟨_, rfl, Or.inr (Or.inl ⟨trivial, trivial, rfl⟩)⟩
     | true =>
       simp only [↓reduceIte]
@@ -564,7 +620,7 @@ theorem route_key_event_refines (service : U16) (major : U8) (event_id : U16) :
     rw [he2]
     cases hm : SomeIp.wireDomain .major major.val with
     | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, lift, bind_ok]
+      simp only [Bool.false_eq_true, ↓reduceIte, lift, bind_ok, u16_from_be_u8_eq_cast]
       exact ⟨_, rfl, Or.inr (Or.inl ⟨trivial, trivial, rfl⟩)⟩
     | true =>
       simp only [↓reduceIte]
@@ -870,7 +926,7 @@ theorem deploy_for_uri_refines {N : Usize} (m : mapping.UriMapping N) (uri : up_
     | true =>
       simp only [↓reduceIte, up_core.uri.UUri.impl.resource_id, up_core.uri.UUri.impl.uentity_type_id,
         up_core.uri.UUri.impl.uentity_instance_id, up_core.uri.UUri.impl.uentity_major_version,
-        lift, bind_ok]
+        lift, bind_ok, from_u16_u8_eq_cast]
       obtain ⟨hsvc_wf, hinst_wf, hmaj_wf, hmeth_wf, hevt_wf⟩ := hm
       unfold up_core.uri.UUri.impl.is_rpc_method
       by_cases hrm : 1#u16 ≤ uri.resource_field ∧ uri.resource_field ≤ 32767#u16
@@ -1022,22 +1078,19 @@ theorem deploy_for_uri_refines {N : Usize} (m : mapping.UriMapping N) (uri : up_
           rw [hev_false]; simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
           exact ⟨_, rfl, Or.inr (Or.inl ⟨trivial, trivial, hnot_rm, hnot_ev, rfl⟩)⟩
 
-private theorem uri_mapping_table_spec {N : Usize} (m : mapping.UriMapping N)
+/-- `mapping::UriMapping::table` selects the exact installed slot for `field`. -/
+theorem uri_mapping_table_refines {N : Usize} (m : mapping.UriMapping N)
     (field : ids.IdentifierField) :
     ∃ r, mapping.UriMapping.impl.table m field = ok r ∧
-      r = match field with
-          | .Service => m.service
-          | .InstanceId => m.instance
-          | .Major => m.major
-          | .Method => m.method
-          | .Event => m.event := by
-  unfold mapping.UriMapping.impl.table
+      r = mappingSlot m field ∧
+      Option.map absTable r = Option.map absTable (mappingSlot m field) := by
+  unfold mapping.UriMapping.impl.table mappingSlot
   cases field with
-  | Service => cases m.service <;> simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] <;> exact ⟨_, rfl, rfl⟩
-  | InstanceId => cases m.instance <;> simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] <;> exact ⟨_, rfl, rfl⟩
-  | Major => cases m.major <;> simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] <;> exact ⟨_, rfl, rfl⟩
-  | Method => cases m.method <;> simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] <;> exact ⟨_, rfl, rfl⟩
-  | Event => cases m.event <;> simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] <;> exact ⟨_, rfl, rfl⟩
+  | Service => cases m.service <;> simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] <;> exact ⟨_, rfl, rfl, rfl⟩
+  | InstanceId => cases m.instance <;> simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] <;> exact ⟨_, rfl, rfl, rfl⟩
+  | Major => cases m.major <;> simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] <;> exact ⟨_, rfl, rfl, rfl⟩
+  | Method => cases m.method <;> simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] <;> exact ⟨_, rfl, rfl, rfl⟩
+  | Event => cases m.event <;> simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] <;> exact ⟨_, rfl, rfl, rfl⟩
 
 /-- `mapping::UriMapping::map_to_wire` refines `SomeIp.wireDomain` (without table) and
     `SomeIp.translate t false` (with table). -/
@@ -1058,8 +1111,9 @@ theorem map_to_wire_refines {N : Usize} (m : mapping.UriMapping N)
           | none => Option.guard (SomeIp.wireDomain (absField field)) value.val
           | some t => SomeIp.translate (absTable t) false value.val) = none) := by
   unfold mapping.UriMapping.impl.map_to_wire
-  obtain ⟨slot, hslot, hslot_eq⟩ := uri_mapping_table_spec m field
+  obtain ⟨slot, hslot, hslot_eq, _⟩ := uri_mapping_table_refines m field
   rw [hslot]; simp only [bind_ok]
+  unfold mappingSlot at hslot_eq
   rw [← hslot_eq]
   cases slot with
   | none =>
@@ -1083,11 +1137,11 @@ theorem map_to_wire_refines {N : Usize} (m : mapping.UriMapping N)
     | none => exact ⟨_, rfl, by simpa using hoeq.symm⟩
     | some w => exact ⟨_, rfl, by simpa using hoeq.symm⟩
 
-/-- `mapping::UriMapping::map_from_wire` refines `SomeIp.wireDomain` (without table) and
+/-- `mapping::UriMapping::map_to_source` refines `SomeIp.wireDomain` (without table) and
     `SomeIp.translate t true` (with table). -/
-theorem map_from_wire_refines {N : Usize} (m : mapping.UriMapping N)
+theorem map_to_source_refines {N : Usize} (m : mapping.UriMapping N)
     (field : ids.IdentifierField) (value : U16) (hm : MappingWf m) :
-    ∃ r, mapping.UriMapping.impl.map_from_wire m field value = ok r ∧
+    ∃ r, mapping.UriMapping.impl.map_to_source m field value = ok r ∧
       (match r with
        | .Ok s =>
          (match (match field with
@@ -1101,9 +1155,10 @@ theorem map_from_wire_refines {N : Usize} (m : mapping.UriMapping N)
                  | .Method => m.method | .Event => m.event) with
           | none => Option.guard (SomeIp.wireDomain (absField field)) value.val
           | some t => SomeIp.translate (absTable t) true value.val) = none) := by
-  unfold mapping.UriMapping.impl.map_from_wire
-  obtain ⟨slot, hslot, hslot_eq⟩ := uri_mapping_table_spec m field
+  unfold mapping.UriMapping.impl.map_to_source
+  obtain ⟨slot, hslot, hslot_eq, _⟩ := uri_mapping_table_refines m field
   rw [hslot]; simp only [bind_ok]
+  unfold mappingSlot at hslot_eq
   rw [← hslot_eq]
   cases slot with
   | none =>
@@ -1121,7 +1176,7 @@ theorem map_from_wire_refines {N : Usize} (m : mapping.UriMapping N)
       · exact (hm.2.2.1 tbl hslot_eq.symm).2
       · exact (hm.2.2.2.1 tbl hslot_eq.symm).2
       · exact (hm.2.2.2.2 tbl hslot_eq.symm).2
-    obtain ⟨o, ho, hoeq⟩ := table_from_wire_refines tbl value hwf
+    obtain ⟨o, ho, hoeq⟩ := table_to_source_refines tbl value hwf
     rw [ho]; simp only [bind_ok]
     cases o with
     | none => exact ⟨_, rfl, by simpa using hoeq.symm⟩
@@ -1172,7 +1227,7 @@ theorem to_image_refines {N : Usize} (m : mapping.UriMapping N) (uri : up_core.u
     | true =>
       simp only [↓reduceIte, up_core.uri.UUri.impl.resource_id, up_core.uri.UUri.impl.uentity_type_id,
         up_core.uri.UUri.impl.uentity_instance_id, up_core.uri.UUri.impl.uentity_major_version,
-        lift, bind_ok]
+        lift, bind_ok, from_u16_u8_eq_cast]
       unfold up_core.uri.UUri.impl.is_rpc_method
       by_cases hrm : 1#u16 ≤ uri.resource_field ∧ uri.resource_field ≤ 32767#u16
       · have hrm_nat : 1 ≤ uri.resource_field.val ∧ uri.resource_field.val ≤ 32767 := by
@@ -1231,29 +1286,29 @@ theorem to_image_refines {N : Usize} (m : mapping.UriMapping N) (uri : up_core.u
                   unfold SomeIp.wireDomain SomeIp.sourceDomain at hwm
                   simp only [Bool.and_true, decide_eq_true_eq] at hwm
                   exact hwm
-                have hnot_gt : ¬ (v2 > 254#u16) := by scalar_tac
-                have hv2_cast : (UScalar.cast .U8 v2).val = v2.val := by
-                  rw [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt (by simp [UScalarTy.numBits]; omega)
+                obtain ⟨maj_hi, maj_lo, hhi_ok, hlo_ok, hhi_not, hnot_gt, hlo_eq⟩ :=
+                  u16_to_be_bytes_lt_255 v2 hv2_lt
                 obtain ⟨os, hos, hes⟩ := service_id_try_new_wire_refines v
                 obtain ⟨oi, hoi, hei⟩ := instance_id_try_new_refines v1
-                obtain ⟨om, hom, hem⟩ := interface_version_try_new_refines (UScalar.cast .U8 v2)
+                obtain ⟨om, hom, hem⟩ := interface_version_try_new_refines maj_lo
                 obtain ⟨or_, hor, her⟩ := resource_id_try_new_method_wire_refines v3
                 rw [hos, hes, hws]; simp only [↓reduceIte, bind_ok]
                 rw [hoi, hei, hwi]; simp only [↓reduceIte, bind_ok]
-                simp only [hnot_gt, ↓reduceIte]
-                rw [hom, hem, hv2_cast, hwm]; simp only [↓reduceIte, bind_ok]
+                simp only [hhi_ok, hlo_ok, hhi_not, Bool.false_eq_true, hnot_gt, ↓reduceIte, bind_ok]
+                clear hhi_ok hlo_ok
+                rw [hom, hem, hlo_eq, hwm]; simp only [↓reduceIte, bind_ok]
                 rw [hor, her, hwr]; simp only [↓reduceIte, bind_ok]
                 have hsvc_nat : (UInt16.ofNat v.val).toNat = v.val := by
                   rw [UInt16.toNat_ofNat']; exact Nat.mod_eq_of_lt (by scalar_tac)
                 have hinst_nat : (UInt16.ofNat v1.val).toNat = v1.val := by
                   rw [UInt16.toNat_ofNat']; exact Nat.mod_eq_of_lt (by scalar_tac)
-                have hmaj_nat : (UInt8.ofNat (UScalar.cast .U8 v2).val).toNat = v2.val := by
-                  rw [hv2_cast, UInt8.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
+                have hmaj_nat : (UInt8.ofNat maj_lo.val).toNat = v2.val := by
+                  rw [hlo_eq, UInt8.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
                 have hres_nat : (UInt16.ofNat v3.val).toNat = v3.val := by
                   rw [UInt16.toNat_ofNat']; exact Nat.mod_eq_of_lt (by scalar_tac)
-                refine ⟨_, rfl, trivial, trivial, ⟨hws, hwi, by rw [hv2_cast]; exact hwm, Or.inl hwr⟩,
+                refine ⟨_, rfl, trivial, trivial, ⟨hws, hwi, by rw [hlo_eq]; exact hwm, Or.inl hwr⟩,
                   ?_, ?_, ?_, ?_, Or.inl ⟨hrm_nat.1, hrm_nat.2, ?_, ?_⟩⟩
-                · simp [absToImage, absImage, hrm_nat, hms, hmi, hmm, hmr, hv2_cast]
+                · simp [absToImage, absImage, hrm_nat, hms, hmi, hmm, hmr, hlo_eq]
                 · simpa [absImage, hsvc_nat] using hms
                 · simpa [absImage, hinst_nat] using hmi
                 · rw [absImage]; dsimp only; rw [hmaj_nat]; exact hmm
@@ -1326,29 +1381,29 @@ theorem to_image_refines {N : Usize} (m : mapping.UriMapping N) (uri : up_core.u
                     unfold SomeIp.wireDomain SomeIp.sourceDomain at hwm
                     simp only [Bool.and_true, decide_eq_true_eq] at hwm
                     exact hwm
-                  have hnot_gt : ¬ (v2 > 254#u16) := by scalar_tac
-                  have hv2_cast : (UScalar.cast .U8 v2).val = v2.val := by
-                    rw [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt (by simp [UScalarTy.numBits]; omega)
+                  obtain ⟨maj_hi, maj_lo, hhi_ok, hlo_ok, hhi_not, hnot_gt, hlo_eq⟩ :=
+                    u16_to_be_bytes_lt_255 v2 hv2_lt
                   obtain ⟨os, hos, hes⟩ := service_id_try_new_wire_refines v
                   obtain ⟨oi, hoi, hei⟩ := instance_id_try_new_refines v1
-                  obtain ⟨om, hom, hem⟩ := interface_version_try_new_refines (UScalar.cast .U8 v2)
+                  obtain ⟨om, hom, hem⟩ := interface_version_try_new_refines maj_lo
                   obtain ⟨or_, hor, her⟩ := resource_id_try_new_event_wire_refines v3
                   rw [hos, hes, hws]; simp only [↓reduceIte, bind_ok]
                   rw [hoi, hei, hwi]; simp only [↓reduceIte, bind_ok]
-                  simp only [hnot_gt, ↓reduceIte]
-                  rw [hom, hem, hv2_cast, hwm]; simp only [↓reduceIte, bind_ok]
+                  simp only [hhi_ok, hlo_ok, hhi_not, Bool.false_eq_true, hnot_gt, ↓reduceIte, bind_ok]
+                  clear hhi_ok hlo_ok
+                  rw [hom, hem, hlo_eq, hwm]; simp only [↓reduceIte, bind_ok]
                   rw [hor, her, hwr]; simp only [↓reduceIte, bind_ok]
                   have hsvc_nat : (UInt16.ofNat v.val).toNat = v.val := by
                     rw [UInt16.toNat_ofNat']; exact Nat.mod_eq_of_lt (by scalar_tac)
                   have hinst_nat : (UInt16.ofNat v1.val).toNat = v1.val := by
                     rw [UInt16.toNat_ofNat']; exact Nat.mod_eq_of_lt (by scalar_tac)
-                  have hmaj_nat : (UInt8.ofNat (UScalar.cast .U8 v2).val).toNat = v2.val := by
-                    rw [hv2_cast, UInt8.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
+                  have hmaj_nat : (UInt8.ofNat maj_lo.val).toNat = v2.val := by
+                    rw [hlo_eq, UInt8.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
                   have hres_nat : (UInt16.ofNat v3.val).toNat = v3.val := by
                     rw [UInt16.toNat_ofNat']; exact Nat.mod_eq_of_lt (by scalar_tac)
-                  refine ⟨_, rfl, trivial, trivial, ⟨hws, hwi, by rw [hv2_cast]; exact hwm, Or.inr hwr⟩,
+                  refine ⟨_, rfl, trivial, trivial, ⟨hws, hwi, by rw [hlo_eq]; exact hwm, Or.inr hwr⟩,
                     ?_, ?_, ?_, ?_, Or.inr ⟨hev_nat.1, hev_nat.2, ?_, ?_⟩⟩
-                  · simp [absToImage, absImage, hnot_rm, hev_nat, hms, hmi, hmm, hmr, hv2_cast]
+                  · simp [absToImage, absImage, hnot_rm, hev_nat, hms, hmi, hmm, hmr, hlo_eq]
                   · simpa [absImage, hsvc_nat] using hms
                   · simpa [absImage, hinst_nat] using hmi
                   · rw [absImage]; dsimp only; rw [hmaj_nat]; exact hmm
@@ -1415,7 +1470,7 @@ theorem to_uri_refines {N : Usize} (m : mapping.UriMapping N) (img : mapping.Ser
       simp only [Bool.false_eq_true, ↓reduceIte, mapping.ServiceImage.impl.resource,
         mapping.ServiceImage.impl.service, mapping.ServiceImage.impl.instance,
         mapping.ServiceImage.impl.major, ids.ResourceId.impl.get, ids.ServiceId.impl.get,
-        ids.InstanceId.impl.get, ids.InterfaceVersion.impl.get, lift, bind_ok]
+        ids.InstanceId.impl.get, ids.InterfaceVersion.impl.get, lift, bind_ok, from_u16_u8_eq_cast]
       by_cases hgt0 : img.resource.raw > 0#u16
       · have hpos : 0 < img.resource.raw.val := by scalar_tac
         simp only [hgt0, ↓reduceIte]
@@ -1423,7 +1478,7 @@ theorem to_uri_refines {N : Usize} (m : mapping.UriMapping N) (img : mapping.Ser
         · have hmeth_r : 0 < img.resource.raw.val ∧ img.resource.raw.val < 32768 :=
             ⟨hpos, by scalar_tac⟩
           simp only [hlt32, ↓reduceIte]
-          obtain ⟨rs, hrs, hrs_eq⟩ := map_from_wire_refines m .Service img.service.raw hm
+          obtain ⟨rs, hrs, hrs_eq⟩ := map_to_source_refines m .Service img.service.raw hm
           rw [hrs]; simp only [bind_ok]
           cases rs with
           | Err _ =>
@@ -1431,7 +1486,7 @@ theorem to_uri_refines {N : Usize} (m : mapping.UriMapping N) (img : mapping.Ser
             exact ⟨_, rfl, Or.inr (Or.inr (by simp [absToUri, hmeth_r, hnone]))⟩
           | Ok v =>
             have hms : absMapField m .Service true img.service.raw.val = some v.val := hrs_eq
-            obtain ⟨ri, hri, hri_eq⟩ := map_from_wire_refines m .InstanceId img.instance.raw hm
+            obtain ⟨ri, hri, hri_eq⟩ := map_to_source_refines m .InstanceId img.instance.raw hm
             rw [hri]; simp only [bind_ok]
             cases ri with
             | Err _ =>
@@ -1441,7 +1496,7 @@ theorem to_uri_refines {N : Usize} (m : mapping.UriMapping N) (img : mapping.Ser
               have hmi : absMapField m .InstanceId true img.instance.raw.val = some v1.val := hri_eq
               have hmaj_cast : (UScalar.cast .U16 img.major.raw).val = img.major.raw.val := by scalar_tac
               obtain ⟨rm, hrm_, hrm_eq⟩ :=
-                map_from_wire_refines m .Major (UScalar.cast .U16 img.major.raw) hm
+                map_to_source_refines m .Major (UScalar.cast .U16 img.major.raw) hm
               rw [hrm_]; simp only [bind_ok]
               cases rm with
               | Err _ =>
@@ -1451,7 +1506,7 @@ theorem to_uri_refines {N : Usize} (m : mapping.UriMapping N) (img : mapping.Ser
               | Ok v2 =>
                 have hmm : absMapField m .Major true img.major.raw.val = some v2.val := by
                   rw [← hmaj_cast]; exact hrm_eq
-                obtain ⟨rr, hrr, hrr_eq⟩ := map_from_wire_refines m .Method img.resource.raw hm
+                obtain ⟨rr, hrr, hrr_eq⟩ := map_to_source_refines m .Method img.resource.raw hm
                 rw [hrr]; simp only [bind_ok]
                 cases rr with
                 | Err _ =>
@@ -1472,24 +1527,24 @@ theorem to_uri_refines {N : Usize} (m : mapping.UriMapping N) (img : mapping.Ser
                     unfold SomeIp.sourceDomain at hsm
                     simp only [decide_eq_true_eq] at hsm
                     exact hsm
-                  have hnot_gt : ¬ (v2 > 254#u16) := by scalar_tac
-                  have hv2_cast : (UScalar.cast .U8 v2).val = v2.val := by
-                    rw [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt (by simp [UScalarTy.numBits]; omega)
-                  simp only [hnot_gt, ↓reduceIte]
+                  obtain ⟨maj_hi, maj_lo, hhi_ok, hlo_ok, hhi_not, hnot_gt, hlo_eq⟩ :=
+                    u16_to_be_bytes_lt_255 v2 hv2_lt
+                  simp only [hhi_ok, hlo_ok, hhi_not, Bool.false_eq_true, hnot_gt, ↓reduceIte, bind_ok]
+                  clear hhi_ok hlo_ok
                   rw [authority_clone_spec authority]; simp only [bind_ok]
                   obtain ⟨ei, hei_ok, hmod, hdiv, hnew⟩ :=
-                    uuri_new_ok authority v v1 (UScalar.cast .U8 v2) v3 hv hv1_pos
+                    uuri_new_ok authority v v1 maj_lo v3 hv hv1_pos
                   rw [hei_ok]; simp only [bind_ok]
                   rw [hnew]; simp only [bind_ok]
                   refine ⟨_, rfl, trivial, trivial, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
                     Or.inl ⟨hmeth_r.1, hmeth_r.2, hmr, hsr⟩⟩
-                  · simp [absToUri, hmeth_r, hms, hmi, hmm, hmr, hmod, hdiv, hv2_cast]
+                  · simp [absToUri, hmeth_r, hms, hmi, hmm, hmr, hmod, hdiv, hlo_eq]
                   · simpa [hmod] using hss
                   · simpa [hdiv] using hsi
-                  · simpa [hv2_cast] using hsm
+                  · simpa [hlo_eq] using hsm
                   · simpa [hmod] using hms
                   · simpa [hdiv] using hmi
-                  · simpa [hv2_cast] using hmm
+                  · simpa [hlo_eq] using hmm
         · have hge32 : img.resource.raw ≥ 32768#u16 := by scalar_tac
           have hnot_meth : ¬ (0 < img.resource.raw.val ∧ img.resource.raw.val < 32768) := by
             intro ⟨_, hlt⟩; exact hlt32 (by scalar_tac)
@@ -1498,7 +1553,7 @@ theorem to_uri_refines {N : Usize} (m : mapping.UriMapping N) (img : mapping.Ser
           · have hevt_r : 32768 ≤ img.resource.raw.val ∧ img.resource.raw.val < 65535 :=
               ⟨by scalar_tac, by scalar_tac⟩
             simp only [hlt65, ↓reduceIte]
-            obtain ⟨rs, hrs, hrs_eq⟩ := map_from_wire_refines m .Service img.service.raw hm
+            obtain ⟨rs, hrs, hrs_eq⟩ := map_to_source_refines m .Service img.service.raw hm
             rw [hrs]; simp only [bind_ok]
             cases rs with
             | Err _ =>
@@ -1506,7 +1561,7 @@ theorem to_uri_refines {N : Usize} (m : mapping.UriMapping N) (img : mapping.Ser
               exact ⟨_, rfl, Or.inr (Or.inr (by simp [absToUri, hnot_meth, hevt_r, hnone]))⟩
             | Ok v =>
               have hms : absMapField m .Service true img.service.raw.val = some v.val := hrs_eq
-              obtain ⟨ri, hri, hri_eq⟩ := map_from_wire_refines m .InstanceId img.instance.raw hm
+              obtain ⟨ri, hri, hri_eq⟩ := map_to_source_refines m .InstanceId img.instance.raw hm
               rw [hri]; simp only [bind_ok]
               cases ri with
               | Err _ =>
@@ -1516,7 +1571,7 @@ theorem to_uri_refines {N : Usize} (m : mapping.UriMapping N) (img : mapping.Ser
                 have hmi : absMapField m .InstanceId true img.instance.raw.val = some v1.val := hri_eq
                 have hmaj_cast : (UScalar.cast .U16 img.major.raw).val = img.major.raw.val := by scalar_tac
                 obtain ⟨rm, hrm_, hrm_eq⟩ :=
-                  map_from_wire_refines m .Major (UScalar.cast .U16 img.major.raw) hm
+                  map_to_source_refines m .Major (UScalar.cast .U16 img.major.raw) hm
                 rw [hrm_]; simp only [bind_ok]
                 cases rm with
                 | Err _ =>
@@ -1526,7 +1581,7 @@ theorem to_uri_refines {N : Usize} (m : mapping.UriMapping N) (img : mapping.Ser
                 | Ok v2 =>
                   have hmm : absMapField m .Major true img.major.raw.val = some v2.val := by
                     rw [← hmaj_cast]; exact hrm_eq
-                  obtain ⟨rr, hrr, hrr_eq⟩ := map_from_wire_refines m .Event img.resource.raw hm
+                  obtain ⟨rr, hrr, hrr_eq⟩ := map_to_source_refines m .Event img.resource.raw hm
                   rw [hrr]; simp only [bind_ok]
                   cases rr with
                   | Err _ =>
@@ -1547,24 +1602,24 @@ theorem to_uri_refines {N : Usize} (m : mapping.UriMapping N) (img : mapping.Ser
                       unfold SomeIp.sourceDomain at hsm
                       simp only [decide_eq_true_eq] at hsm
                       exact hsm
-                    have hnot_gt : ¬ (v2 > 254#u16) := by scalar_tac
-                    have hv2_cast : (UScalar.cast .U8 v2).val = v2.val := by
-                      rw [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt (by simp [UScalarTy.numBits]; omega)
-                    simp only [hnot_gt, ↓reduceIte]
+                    obtain ⟨maj_hi, maj_lo, hhi_ok, hlo_ok, hhi_not, hnot_gt, hlo_eq⟩ :=
+                      u16_to_be_bytes_lt_255 v2 hv2_lt
+                    simp only [hhi_ok, hlo_ok, hhi_not, Bool.false_eq_true, hnot_gt, ↓reduceIte, bind_ok]
+                    clear hhi_ok hlo_ok
                     rw [authority_clone_spec authority]; simp only [bind_ok]
                     obtain ⟨ei, hei_ok, hmod, hdiv, hnew⟩ :=
-                      uuri_new_ok authority v v1 (UScalar.cast .U8 v2) v3 hv hv1_pos
+                      uuri_new_ok authority v v1 maj_lo v3 hv hv1_pos
                     rw [hei_ok]; simp only [bind_ok]
                     rw [hnew]; simp only [bind_ok]
                     refine ⟨_, rfl, trivial, trivial, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
                       Or.inr ⟨hevt_r.1, hevt_r.2, hmr, hsr⟩⟩
-                    · simp [absToUri, hnot_meth, hevt_r, hms, hmi, hmm, hmr, hmod, hdiv, hv2_cast]
+                    · simp [absToUri, hnot_meth, hevt_r, hms, hmi, hmm, hmr, hmod, hdiv, hlo_eq]
                     · simpa [hmod] using hss
                     · simpa [hdiv] using hsi
-                    · simpa [hv2_cast] using hsm
+                    · simpa [hlo_eq] using hsm
                     · simpa [hmod] using hms
                     · simpa [hdiv] using hmi
-                    · simpa [hv2_cast] using hmm
+                    · simpa [hlo_eq] using hmm
           · have hnot_evt : ¬ (32768 ≤ img.resource.raw.val ∧ img.resource.raw.val < 65535) := by
               intro ⟨_, hlt⟩; exact hlt65 (by scalar_tac)
             simp only [hlt65, ↓reduceIte]

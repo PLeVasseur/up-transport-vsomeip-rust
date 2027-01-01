@@ -19,7 +19,7 @@ use up_transport_someip_core::{
     UnitContext, UriMapping, CLIENT_MAGIC_COOKIE, SERVER_MAGIC_COOKIE, SOMEIP_HEADER_LEN,
 };
 
-pub fn uvh_smoke(check: &mut dyn FnMut(&'static str, bool)) {
+pub fn up_smoke(check: &mut dyn FnMut(&'static str, bool)) {
     // 1. Domain bounds (source vs wire)
     check(
         "service source 0 valid",
@@ -162,9 +162,10 @@ pub fn uvh_smoke(check: &mut dyn FnMut(&'static str, bool)) {
             check("table len 2", t.len() == 2);
             check("table to_wire 0x7FFF", t.to_wire(0x7FFF) == Some(0x0002));
             check(
-                "table from_wire 0x0002",
-                t.from_wire(0x0002) == Some(0x7FFF),
+                "table to_source 0x0002",
+                t.to_source(0x0002) == Some(0x7FFF),
             );
+            check("table eq reflexivity", t == t);
             check("table to_wire 0x0001", t.to_wire(0x0001) == Some(0x0001));
         }
         Err(_) => {
@@ -430,7 +431,44 @@ pub fn uvh_smoke(check: &mut dyn FnMut(&'static str, bool)) {
         }
     }
 
-    // 5. TCP-only directional magic cookies
+    // 5. Fail-closed decode_message checks + TCP-only directional magic cookies
+    let mut bad_proto = CLIENT_MAGIC_COOKIE;
+    bad_proto[12] = 2;
+    check(
+        "decode_message rejects bad protocol version",
+        matches!(
+            decode_message(black_box(&bad_proto)),
+            Err(CodecError::InvalidProtocolVersion(2))
+        ),
+    );
+    let mut bad_len = CLIENT_MAGIC_COOKIE;
+    bad_len[7] = 4;
+    check(
+        "decode_message rejects length below 8",
+        matches!(
+            decode_message(black_box(&bad_len)),
+            Err(CodecError::InvalidLengthField(4))
+        ),
+    );
+    let mut bad_major = CLIENT_MAGIC_COOKIE;
+    bad_major[13] = 0xFF;
+    check(
+        "decode_message rejects interface version 0xFF",
+        matches!(
+            decode_message(black_box(&bad_major)),
+            Err(CodecError::InvalidInterfaceVersion(0xFF))
+        ),
+    );
+    let mut bad_type = CLIENT_MAGIC_COOKIE;
+    bad_type[14] = 0x03;
+    check(
+        "decode_message rejects unknown message type",
+        matches!(
+            decode_message(black_box(&bad_type)),
+            Err(CodecError::InvalidMessageType(0x03))
+        ),
+    );
+
     let tcp_c = UnitContext::new(Carrier::Tcp(ConnectionId::new(7)), Direction::FromClient);
     let tcp_s = UnitContext::new(Carrier::Tcp(ConnectionId::new(7)), Direction::FromServer);
     let udp_c = UnitContext::new(Carrier::Udp, Direction::FromClient);

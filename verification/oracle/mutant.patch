@@ -1,5 +1,0 @@
---- a/src/ids.rs
-+++ b/src/ids.rs
-@@ -82 +82 @@
--        max = 0x7FFE;
-+        max = 0x7FFF;

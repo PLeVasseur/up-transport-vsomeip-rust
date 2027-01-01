@@ -4,6 +4,7 @@
 //! Uses only public root exports of `up_transport_someip_core` and `up_core`.
 
 use std::collections::{BTreeMap, HashMap};
+use up_core::platform::u32_to_usize;
 use up_core::{AuthorityName, EntityId, UCode, UUri};
 use up_transport_someip_core::{
     checked_wire_length, collect_table_faults, decode_message, encode_header_into,
@@ -228,7 +229,7 @@ fn caller_3_const_generic_capacities_including_zero() -> Result<(), SomeIpError>
         IdentifierTable::<4>::try_from_parts(IdentifierField::Major, &[1, 2, 3], &[(0, 4)])?;
     assert_eq!(cap_four.len(), 4);
     assert_eq!(cap_four.to_wire(0), Some(4));
-    assert_eq!(cap_four.from_wire(4), Some(0));
+    assert_eq!(cap_four.to_source(4), Some(0));
     assert_eq!(
         IdentifierTable::<4>::try_from_parts(IdentifierField::Major, &[1, 2, 3, 4], &[(0, 5)]),
         Err(TableError::CapacityExceeded {
@@ -327,7 +328,7 @@ fn caller_4_zero_body_vs_payload_and_magic_cookies() -> Result<(), SomeIpError> 
     }
 
     // Length boundary without 4 GiB allocation.
-    let max_ok = (u32::MAX as usize).wrapping_sub(8);
+    let max_ok = u32_to_usize(u32::MAX).wrapping_sub(8);
     assert_eq!(checked_wire_length(max_ok), Ok(u32::MAX));
     assert_eq!(
         checked_wire_length(max_ok.wrapping_add(1)),
@@ -354,17 +355,18 @@ fn caller_4_zero_body_vs_payload_and_magic_cookies() -> Result<(), SomeIpError> 
     let non_empty_client = SomeIpMessage::new(*client_msg.header(), &[0x00]);
     assert!(!is_magic_cookie(client_ctx, &non_empty_client));
 
-    // Flipping any single bit across all 16 bytes stops recognition.
+    // Flipping any single bit across all 16 bytes either fails decode_message or stops cookie recognition.
     let mut byte_idx: usize = 0;
     while byte_idx < SOMEIP_HEADER_LEN {
         let mut bit: u8 = 0;
         while bit < 8 {
             let mut mutated = CLIENT_MAGIC_COOKIE;
             if let Some(slot) = mutated.get_mut(byte_idx) {
-                *slot ^= 1u8.wrapping_shl(bit as u32);
+                *slot ^= 1u8.wrapping_shl(u32::from(bit));
             }
-            let decoded = decode_message(&mutated)?;
-            assert!(!is_magic_cookie(client_ctx, &decoded));
+            if let Ok(decoded) = decode_message(&mutated) {
+                assert!(!is_magic_cookie(client_ctx, &decoded));
+            }
             bit = bit.wrapping_add(1);
         }
         byte_idx = byte_idx.wrapping_add(1);
@@ -408,10 +410,9 @@ fn caller_5_downstream_nostd_composition() -> Result<(), SomeIpError> {
     let decoded = decode_message(wire.get(..n).unwrap_or(&[]))?;
     assert_eq!(decoded.body(), b"evt");
 
-    let bad_auth = build_and_encode(b"Upper.Invalid", &mut wire);
-    assert!(bad_auth.is_err());
-    if let Err(err) = bad_auth {
-        assert_ne!(err.refusal_code().code(), UCode::Ok);
-    }
+    let Err(err) = build_and_encode(b"Upper.Invalid", &mut wire) else {
+        panic!("expected InvalidAuthority error for uppercase authority");
+    };
+    assert_ne!(err.refusal_code().code(), UCode::Ok);
     Ok(())
 }

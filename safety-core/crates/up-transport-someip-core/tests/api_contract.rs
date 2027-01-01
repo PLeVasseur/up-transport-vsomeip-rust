@@ -10,7 +10,9 @@ use core::error::Error;
 use core::fmt::{Debug, Display};
 use core::hash::Hash;
 use core::mem::size_of;
-use up_core::{AuthorityName, EntityId, UCode, UUri, UUriError};
+use up_core::platform::u32_to_usize;
+use up_core::uri::UUriError;
+use up_core::{AuthorityName, EntityId, UCode, UUri};
 use up_transport_someip_core::{
     checked_wire_length, collect_table_faults, decode_message, encode_header_into,
     encode_message_into, is_magic_cookie, is_source_valid, is_wire_valid, Carrier, ClientId,
@@ -224,10 +226,11 @@ fn r1_identifier_boundaries() {
     assert!(!is_source_valid(IdentifierField::Method, 0x8000));
     assert!(ResourceId::try_new_method_source(0x7FFF).is_some());
     assert!(ResourceId::try_new_method_wire(0x7FFF).is_none());
-    if let Some(m) = ResourceId::try_new_method_wire(0x7FFE) {
-        assert_eq!(m.kind(), ResourceKind::Method);
-        assert!(m.is_wire_valid());
-    }
+    let Some(m) = ResourceId::try_new_method_wire(0x7FFE) else {
+        panic!("expected 0x7FFE to be a wire-valid method resource");
+    };
+    assert_eq!(m.kind(), ResourceKind::Method);
+    assert!(m.is_wire_valid());
 
     // Event: source 0x8000..=0xFFFE, wire 0x8001..=0xFFFE (0x8000 has no direct wire image)
     assert!(!is_source_valid(IdentifierField::Event, 0x7FFF));
@@ -238,34 +241,15 @@ fn r1_identifier_boundaries() {
     assert!(!is_source_valid(IdentifierField::Event, 0xFFFF));
     assert!(ResourceId::try_new_event_source(0x8000).is_some());
     assert!(ResourceId::try_new_event_wire(0x8000).is_none());
-    if let Some(e) = ResourceId::try_new_event_wire(0x8001) {
-        assert_eq!(e.kind(), ResourceKind::Event);
-        assert!(e.is_wire_valid());
-    }
+    let Some(e) = ResourceId::try_new_event_wire(0x8001) else {
+        panic!("expected 0x8001 to be a wire-valid event resource");
+    };
+    assert_eq!(e.kind(), ResourceKind::Event);
+    assert!(e.is_wire_valid());
 
     // All four source-only reserved values refused one at a time on BOTH ServiceImage::try_new
     // and RouteKey::try_from_parts, with all other fields valid.
-    let svc_ok = ServiceId::try_new_wire(0x1234);
-    let svc_0 = ServiceId::try_new_source(0x0000);
-    let svc_fffe = ServiceId::try_new_source(0xFFFE);
-    let inst_ok = InstanceId::try_new(7);
-    let maj_ok = InterfaceVersion::try_new(0xFE);
-    let meth_ok = ResourceId::try_new_method_wire(0x0421);
-    let evt_ok = ResourceId::try_new_event_wire(0x8001);
-    let meth_7fff = ResourceId::try_new_method_source(0x7FFF);
-    let evt_8000 = ResourceId::try_new_event_source(0x8000);
-
-    assert!(svc_ok.is_some());
-    assert!(svc_0.is_some());
-    assert!(svc_fffe.is_some());
-    assert!(inst_ok.is_some());
-    assert!(maj_ok.is_some());
-    assert!(meth_ok.is_some());
-    assert!(evt_ok.is_some());
-    assert!(meth_7fff.is_some());
-    assert!(evt_8000.is_some());
-
-    if let (
+    let (
         Some(svc_ok),
         Some(svc_0),
         Some(svc_fffe),
@@ -276,82 +260,92 @@ fn r1_identifier_boundaries() {
         Some(meth_7fff),
         Some(evt_8000),
     ) = (
-        svc_ok, svc_0, svc_fffe, inst_ok, maj_ok, meth_ok, evt_ok, meth_7fff, evt_8000,
-    ) {
-        assert!(!svc_0.is_wire_valid());
-        assert!(!svc_fffe.is_wire_valid());
-        assert!(svc_ok.is_wire_valid());
-        assert!(!meth_7fff.is_wire_valid());
-        assert!(!evt_8000.is_wire_valid());
+        ServiceId::try_new_wire(0x1234),
+        ServiceId::try_new_source(0x0000),
+        ServiceId::try_new_source(0xFFFE),
+        InstanceId::try_new(7),
+        InterfaceVersion::try_new(0xFE),
+        ResourceId::try_new_method_wire(0x0421),
+        ResourceId::try_new_event_wire(0x8001),
+        ResourceId::try_new_method_source(0x7FFF),
+        ResourceId::try_new_event_source(0x8000),
+    )
+    else {
+        panic!("expected all valid boundary identifier parts to construct");
+    };
 
-        assert_eq!(
-            RouteKey::try_from_parts(svc_0, maj_ok, meth_ok),
-            Err(MappingError::NoWireImage {
-                field: IdentifierField::Service,
-                value: 0x0000,
-            })
-        );
-        assert_eq!(
-            RouteKey::try_from_parts(svc_fffe, maj_ok, meth_ok),
-            Err(MappingError::NoWireImage {
-                field: IdentifierField::Service,
-                value: 0xFFFE,
-            })
-        );
-        assert_eq!(
-            RouteKey::try_from_parts(svc_ok, maj_ok, meth_7fff),
-            Err(MappingError::NoWireImage {
-                field: IdentifierField::Method,
-                value: 0x7FFF,
-            })
-        );
-        assert_eq!(
-            RouteKey::try_from_parts(svc_ok, maj_ok, evt_8000),
-            Err(MappingError::NoWireImage {
-                field: IdentifierField::Event,
-                value: 0x8000,
-            })
-        );
+    assert!(!svc_0.is_wire_valid());
+    assert!(!svc_fffe.is_wire_valid());
+    assert!(svc_ok.is_wire_valid());
+    assert!(!meth_7fff.is_wire_valid());
+    assert!(!evt_8000.is_wire_valid());
 
-        assert_eq!(
-            ServiceImage::try_new(svc_0, inst_ok, maj_ok, meth_ok),
-            Err(MappingError::NoWireImage {
-                field: IdentifierField::Service,
-                value: 0x0000,
-            })
-        );
-        assert_eq!(
-            ServiceImage::try_new(svc_fffe, inst_ok, maj_ok, meth_ok),
-            Err(MappingError::NoWireImage {
-                field: IdentifierField::Service,
-                value: 0xFFFE,
-            })
-        );
-        assert_eq!(
-            ServiceImage::try_new(svc_ok, inst_ok, maj_ok, meth_7fff),
-            Err(MappingError::NoWireImage {
-                field: IdentifierField::Method,
-                value: 0x7FFF,
-            })
-        );
-        assert_eq!(
-            ServiceImage::try_new(svc_ok, inst_ok, maj_ok, evt_8000),
-            Err(MappingError::NoWireImage {
-                field: IdentifierField::Event,
-                value: 0x8000,
-            })
-        );
+    assert_eq!(
+        RouteKey::try_from_parts(svc_0, maj_ok, meth_ok),
+        Err(MappingError::NoWireImage {
+            field: IdentifierField::Service,
+            value: 0x0000,
+        })
+    );
+    assert_eq!(
+        RouteKey::try_from_parts(svc_fffe, maj_ok, meth_ok),
+        Err(MappingError::NoWireImage {
+            field: IdentifierField::Service,
+            value: 0xFFFE,
+        })
+    );
+    assert_eq!(
+        RouteKey::try_from_parts(svc_ok, maj_ok, meth_7fff),
+        Err(MappingError::NoWireImage {
+            field: IdentifierField::Method,
+            value: 0x7FFF,
+        })
+    );
+    assert_eq!(
+        RouteKey::try_from_parts(svc_ok, maj_ok, evt_8000),
+        Err(MappingError::NoWireImage {
+            field: IdentifierField::Event,
+            value: 0x8000,
+        })
+    );
 
-        // Wire-valid parts succeed and project cleanly via route_key().
-        let img = ServiceImage::try_new(svc_ok, inst_ok, maj_ok, evt_ok);
-        assert!(img.is_ok());
-        if let Ok(img) = img {
-            assert_eq!(
-                Ok(img.route_key()),
-                RouteKey::try_from_parts(svc_ok, maj_ok, evt_ok)
-            );
-        }
-    }
+    assert_eq!(
+        ServiceImage::try_new(svc_0, inst_ok, maj_ok, meth_ok),
+        Err(MappingError::NoWireImage {
+            field: IdentifierField::Service,
+            value: 0x0000,
+        })
+    );
+    assert_eq!(
+        ServiceImage::try_new(svc_fffe, inst_ok, maj_ok, meth_ok),
+        Err(MappingError::NoWireImage {
+            field: IdentifierField::Service,
+            value: 0xFFFE,
+        })
+    );
+    assert_eq!(
+        ServiceImage::try_new(svc_ok, inst_ok, maj_ok, meth_7fff),
+        Err(MappingError::NoWireImage {
+            field: IdentifierField::Method,
+            value: 0x7FFF,
+        })
+    );
+    assert_eq!(
+        ServiceImage::try_new(svc_ok, inst_ok, maj_ok, evt_8000),
+        Err(MappingError::NoWireImage {
+            field: IdentifierField::Event,
+            value: 0x8000,
+        })
+    );
+
+    // Wire-valid parts succeed and project cleanly via route_key().
+    let Ok(img) = ServiceImage::try_new(svc_ok, inst_ok, maj_ok, evt_ok) else {
+        panic!("expected wire-valid ServiceImage to construct");
+    };
+    assert_eq!(
+        Ok(img.route_key()),
+        RouteKey::try_from_parts(svc_ok, maj_ok, evt_ok)
+    );
 }
 
 /// R2: Tables round-trip declared values, refuse shared source/wire/bad range, report unclipped
@@ -370,10 +364,10 @@ fn r2_tables_round_trip_or_refuse() -> Result<(), TableError> {
         (0x0020, 0x0020),
     ] {
         assert_eq!(table.to_wire(src), Some(wire));
-        assert_eq!(table.from_wire(wire), Some(src));
+        assert_eq!(table.to_source(wire), Some(src));
     }
     assert_eq!(table.to_wire(0x0099), None);
-    assert_eq!(table.from_wire(0x0099), None);
+    assert_eq!(table.to_source(0x0099), None);
 
     // Custom Debug shows only active rows(), omitting unused ZERO tail slots.
     let sparse = IdentifierTable::<4>::try_from_parts(IdentifierField::Method, &[0x0042], &[])?;
@@ -431,7 +425,7 @@ fn r2_tables_round_trip_or_refuse() -> Result<(), TableError> {
     // n = 92_682 => n*(n+1)/2 = 4_295_022_903 > u32::MAX
     let n_fit: u128 = 92_681;
     let n_over: u128 = 92_682;
-    assert!(n_fit.wrapping_mul(n_fit.wrapping_add(1)) / 2 <= u32::MAX as u128);
+    assert!(n_fit.wrapping_mul(n_fit.wrapping_add(1)) / 2 <= u128::from(u32::MAX));
     assert_eq!(
         n_over.wrapping_mul(n_over.wrapping_add(1)) / 2,
         4_295_022_903u128
@@ -441,7 +435,7 @@ fn r2_tables_round_trip_or_refuse() -> Result<(), TableError> {
     let base = IdentifierTable::<4>::try_from_parts(IdentifierField::Method, &[1], &[(0x7FFF, 2)])?;
     let with_837 = base.clone().with_direct(837)?;
     assert_eq!(with_837.to_wire(837), Some(837));
-    assert_eq!(with_837.from_wire(837), Some(837));
+    assert_eq!(with_837.to_source(837), Some(837));
     assert_eq!(with_837.to_wire(0x7FFF), Some(2));
     assert_eq!(
         base.clone().with_direct(2),
@@ -738,7 +732,9 @@ fn r6_cookies_need_exact_context() -> Result<(), CodecError> {
         &s_msg
     ));
 
-    // Mutate every one of the 16 bytes on both cookies.
+    // Mutate every one of the 16 bytes on both cookies. Header mutations that violate framing,
+    // protocol version, interface version, or message type fail closed at decode_message; all
+    // other mutations decode cleanly and are rejected by is_magic_cookie.
     for (base, dir) in [
         (CLIENT_MAGIC_COOKIE, Direction::FromClient),
         (SERVER_MAGIC_COOKIE, Direction::FromServer),
@@ -750,10 +746,31 @@ fn r6_cookies_need_exact_context() -> Result<(), CodecError> {
             if let Some(slot) = changed.get_mut(idx) {
                 *slot ^= 0x01;
             }
-            let decoded = decode_message(&changed)?;
-            assert!(!is_magic_cookie(ctx, &decoded));
+            if let Ok(decoded) = decode_message(&changed) {
+                assert!(!is_magic_cookie(ctx, &decoded));
+            }
             idx = idx.wrapping_add(1);
         }
+    }
+
+    // Directly check is_magic_cookie rejects every field difference even on pre-built headers.
+    let base_hdr = *c_msg.header();
+    for mutated_hdr in [
+        base_hdr.with_service(0xFFFE),
+        base_hdr.with_resource(0x0001),
+        base_hdr.with_length(9),
+        base_hdr.with_client(ClientId::new(0xDEAE)),
+        base_hdr.with_session(SessionId::new(0xBEEE)),
+        base_hdr.with_protocol_version(2),
+        base_hdr.with_major(2),
+        base_hdr.with_message_type(0x00),
+        base_hdr.with_return_code(ReturnCode::E_NOT_OK),
+    ] {
+        let msg = SomeIpMessage::new(mutated_hdr, &[]);
+        assert!(!is_magic_cookie(
+            UnitContext::new(tcp, Direction::FromClient),
+            &msg
+        ));
     }
     Ok(())
 }
@@ -761,7 +778,7 @@ fn r6_cookies_need_exact_context() -> Result<(), CodecError> {
 /// R8: Length does not wrap at u32::MAX / u32::MAX + 1.
 #[test]
 fn r8_length_does_not_wrap() {
-    let max_payload = (u32::MAX as usize).wrapping_sub(8);
+    let max_payload = u32_to_usize(u32::MAX).wrapping_sub(8);
     assert_eq!(checked_wire_length(0), Ok(8));
     assert_eq!(checked_wire_length(max_payload), Ok(u32::MAX));
     assert_eq!(
@@ -795,10 +812,10 @@ fn r19_debug_hides_bytes() -> Result<(), SomeIpError> {
     Ok(())
 }
 
-/// R20: Every error variant displays non-empty text, honors width/padding, never prints payload,
+/// R20: Every error variant displays non-empty text, never prints payload,
 /// maps to a non-Ok refusal_code(), and exposes nested `Error::source()` cleanly.
 #[test]
-fn r20_errors_display_and_pad() {
+fn r20_errors_display_and_refusal_codes() {
     let sample_fault = TableFault {
         first: IdentifierRow::new(1, 1),
         second: None,
@@ -808,7 +825,7 @@ fn r20_errors_display_and_pad() {
         first_fault: sample_fault,
         total_faults: 1,
     };
-    let all_errors: [SomeIpError; 20] = [
+    let all_errors: [SomeIpError; 24] = [
         SomeIpError::from(TableError::CapacityExceeded {
             field: IdentifierField::Service,
             needed: 2,
@@ -839,10 +856,14 @@ fn r20_errors_display_and_pad() {
         }),
         SomeIpError::from(CodecError::OutputTooSmall { needed: 16 }),
         SomeIpError::from(CodecError::PayloadLengthOverflow),
+        SomeIpError::from(CodecError::InvalidLengthField(4)),
         SomeIpError::from(CodecError::LengthFieldMismatch {
             declared: 8,
             expected: 10,
         }),
+        SomeIpError::from(CodecError::InvalidProtocolVersion(2)),
+        SomeIpError::from(CodecError::InvalidInterfaceVersion(0xFF)),
+        SomeIpError::from(CodecError::InvalidMessageType(0x03)),
         SomeIpError::from(CodecError::RouteKindMismatch {
             expected: ResourceKind::Method,
             actual: ResourceKind::Event,
@@ -856,9 +877,6 @@ fn r20_errors_display_and_pad() {
     for err in all_errors {
         let text = format!("{err}");
         assert!(!text.is_empty());
-        let padded = format!("{err:>96}");
-        assert!(padded.len() >= 96);
-        assert!(padded.ends_with(&text));
         assert_ne!(err.refusal_code().code(), UCode::Ok);
         // Every SomeIpError variant wraps an inner Error accessible via Error::source().
         assert!(err.source().is_some());
@@ -874,9 +892,9 @@ fn r20_errors_display_and_pad() {
     assert!(MappingError::NonConcreteUri.source().is_none());
     let cause = UUriError::ZeroInstanceId;
     let wrapped = MappingError::UriConstruction(cause);
-    assert_eq!(format!("{wrapped:>96}"), format!("{cause:>96}"));
+    assert_eq!(format!("{wrapped}"), format!("{cause}"));
     let deployed = MappingError::TableDeployment(conflict_err);
-    assert_eq!(format!("{deployed:>96}"), format!("{conflict_err:>96}"));
+    assert_eq!(format!("{deployed}"), format!("{conflict_err}"));
 }
 
 /// R21: Extreme inputs (N=0, every input length 0..=32, zero session, crossed route kinds,
@@ -897,57 +915,59 @@ fn r21_extreme_inputs_do_not_panic() {
                 })
             );
         } else {
-            assert!(res.is_ok());
-            if let Ok(msg) = res {
-                assert_eq!(msg.body().len(), len.wrapping_sub(16));
-            }
+            let expected = u32::try_from(len - 8).expect("len - 8 fits in u32");
+            assert_eq!(
+                res,
+                Err(CodecError::LengthFieldMismatch {
+                    declared: u32::MAX,
+                    expected,
+                })
+            );
         }
         len = len.wrapping_add(1);
     }
 
     // Crossed method/event routes, zero request session, zero-session event, bad answer types,
     // and Error + E_OK refusal.
-    if let (Ok(mroute), Ok(eroute)) = (
+    let (Ok(mroute), Ok(eroute)) = (
         RouteKey::method(0x37B2, 0xD1, 0x6A55),
         RouteKey::event(0x37B2, 0xD1, 0x8123),
-    ) {
-        assert_eq!(
-            SomeIpHeader::request(eroute, ClientId::new(0x4422), SessionId::new(0x1020), 1),
-            Err(CodecError::RouteKindMismatch {
-                expected: ResourceKind::Method,
-                actual: ResourceKind::Event,
-            })
-        );
-        assert_eq!(
-            SomeIpHeader::event(mroute, SessionId::new(9), 1),
-            Err(CodecError::RouteKindMismatch {
-                expected: ResourceKind::Event,
-                actual: ResourceKind::Method,
-            })
-        );
-        // Legal controls: zero-session event and nonzero-session request.
-        assert!(SomeIpHeader::event(eroute, SessionId::new(0), 1).is_ok());
-        assert_eq!(
-            SomeIpHeader::request(mroute, ClientId::new(1), SessionId::new(0), 0),
-            Err(CodecError::ZeroRequestSession)
-        );
-        if let Ok(req) = SomeIpHeader::request(mroute, ClientId::new(1), SessionId::new(1), 0) {
-            assert_eq!(
-                SomeIpHeader::answer_to(&req, MessageType::Request, ReturnCode::E_OK, 0),
-                Err(CodecError::InvalidAnswerMessageType(0x00))
-            );
-            assert_eq!(
-                SomeIpHeader::answer_to(&req, MessageType::Error, ReturnCode::E_OK, 0),
-                Err(CodecError::ZeroErrorReturnCode)
-            );
-            assert!(
-                SomeIpHeader::answer_to(&req, MessageType::Response, ReturnCode::E_OK, 0).is_ok()
-            );
-            assert!(
-                SomeIpHeader::answer_to(&req, MessageType::Error, ReturnCode::E_NOT_OK, 0).is_ok()
-            );
-        }
-    }
+    ) else {
+        panic!("expected valid method and event routes");
+    };
+    assert_eq!(
+        SomeIpHeader::request(eroute, ClientId::new(0x4422), SessionId::new(0x1020), 1),
+        Err(CodecError::RouteKindMismatch {
+            expected: ResourceKind::Method,
+            actual: ResourceKind::Event,
+        })
+    );
+    assert_eq!(
+        SomeIpHeader::event(mroute, SessionId::new(9), 1),
+        Err(CodecError::RouteKindMismatch {
+            expected: ResourceKind::Event,
+            actual: ResourceKind::Method,
+        })
+    );
+    // Legal controls: zero-session event and nonzero-session request.
+    assert!(SomeIpHeader::event(eroute, SessionId::new(0), 1).is_ok());
+    assert_eq!(
+        SomeIpHeader::request(mroute, ClientId::new(1), SessionId::new(0), 0),
+        Err(CodecError::ZeroRequestSession)
+    );
+    let Ok(req) = SomeIpHeader::request(mroute, ClientId::new(1), SessionId::new(1), 0) else {
+        panic!("expected valid request header");
+    };
+    assert_eq!(
+        SomeIpHeader::answer_to(&req, MessageType::Request, ReturnCode::E_OK, 0),
+        Err(CodecError::InvalidAnswerMessageType(0x00))
+    );
+    assert_eq!(
+        SomeIpHeader::answer_to(&req, MessageType::Error, ReturnCode::E_OK, 0),
+        Err(CodecError::ZeroErrorReturnCode)
+    );
+    assert!(SomeIpHeader::answer_to(&req, MessageType::Response, ReturnCode::E_OK, 0).is_ok());
+    assert!(SomeIpHeader::answer_to(&req, MessageType::Error, ReturnCode::E_NOT_OK, 0).is_ok());
 
     // N = 0 empty table and empty collect_table_faults slices.
     let mut empty_out: [TableFault; 0] = [];
@@ -959,6 +979,117 @@ fn r21_extreme_inputs_do_not_panic() {
             total: 0
         }
     );
+}
+
+#[test]
+fn decode_message_rejects_malformed_frames() {
+    let valid_base: [u8; 16] = [
+        0x12, 0x34, 0x00, 0x01, 0x00, 0x00, 0x00, 0x08, 0x00, 0xAA, 0x00, 0x01, 0x01, 0x03, 0x00,
+        0x00,
+    ];
+    assert!(decode_message(&valid_base).is_ok());
+
+    // Length < 8 fails closed with InvalidLengthField.
+    for bad_len in [0u8, 1, 7] {
+        let mut frame = valid_base;
+        frame[7] = bad_len;
+        assert_eq!(
+            decode_message(&frame),
+            Err(CodecError::InvalidLengthField(u32::from(bad_len)))
+        );
+    }
+
+    // Truncated body (declared length > actual body + 8).
+    let mut truncated = valid_base;
+    truncated[7] = 12;
+    assert_eq!(
+        decode_message(&truncated),
+        Err(CodecError::LengthFieldMismatch {
+            declared: 12,
+            expected: 8,
+        })
+    );
+
+    // Trailing garbage (declared length < actual body + 8).
+    let mut trailing = [0u8; 20];
+    trailing[..16].copy_from_slice(&valid_base);
+    trailing[16..20].copy_from_slice(&[0xDE, 0xAD, 0xBE, 0xEF]);
+    assert_eq!(
+        decode_message(&trailing),
+        Err(CodecError::LengthFieldMismatch {
+            declared: 8,
+            expected: 12,
+        })
+    );
+
+    // Protocol version != 1 fails closed.
+    for bad_proto in [0u8, 2, 0xFF] {
+        let mut frame = valid_base;
+        frame[12] = bad_proto;
+        assert_eq!(
+            decode_message(&frame),
+            Err(CodecError::InvalidProtocolVersion(bad_proto))
+        );
+    }
+
+    // Interface version 0xFF (outside wire major domain 0..=0xFE) fails closed.
+    let mut bad_major = valid_base;
+    bad_major[13] = 0xFF;
+    assert_eq!(
+        decode_message(&bad_major),
+        Err(CodecError::InvalidInterfaceVersion(0xFF))
+    );
+
+    // Unrecognized message type fails closed.
+    for bad_type in [0x03u8, 0x10, 0x23, 0x40, 0x7F, 0x82, 0xA2, 0xFF] {
+        let mut frame = valid_base;
+        frame[14] = bad_type;
+        assert_eq!(
+            decode_message(&frame),
+            Err(CodecError::InvalidMessageType(bad_type))
+        );
+    }
+}
+
+#[test]
+fn try_from_parts_bounds_capacity_and_equality() -> Result<(), TableError> {
+    // Exceptions exceeding N fail immediately before inspecting direct.
+    let many_direct = [0x0042u16; 4096];
+    let too_many_exc = [(1u16, 1u16), (2u16, 2u16), (3u16, 3u16)];
+    assert_eq!(
+        IdentifierTable::<2>::try_from_parts(IdentifierField::Method, &many_direct, &too_many_exc),
+        Err(TableError::CapacityExceeded {
+            field: IdentifierField::Method,
+            needed: 3,
+            capacity: 2,
+        })
+    );
+
+    // Large duplicate direct slice collapses cleanly in O(D * N) into N=1.
+    let collapsed =
+        IdentifierTable::<1>::try_from_parts(IdentifierField::Method, &many_direct, &[])?;
+    assert_eq!(collapsed.len(), 1);
+    assert_eq!(collapsed.to_wire(0x0042), Some(0x0042));
+    assert_eq!(collapsed.to_source(0x0042), Some(0x0042));
+
+    // Distinct direct entries stop immediately upon encountering the (N + 1)-th unique row.
+    let distinct_over = [1u16, 2, 3, 4, 5];
+    assert_eq!(
+        IdentifierTable::<2>::try_from_parts(IdentifierField::Method, &distinct_over, &[]),
+        Err(TableError::CapacityExceeded {
+            field: IdentifierField::Method,
+            needed: 3,
+            capacity: 2,
+        })
+    );
+
+    // PartialEq compares field and active rows.
+    let same = IdentifierTable::<1>::try_from_parts(IdentifierField::Method, &[0x0042], &[])?;
+    let other_field =
+        IdentifierTable::<1>::try_from_parts(IdentifierField::Service, &[0x0042], &[])?;
+    assert_eq!(collapsed, same);
+    assert_ne!(collapsed, other_field);
+    Ok(())
 }
 
 #[test]

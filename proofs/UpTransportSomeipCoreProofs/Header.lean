@@ -1,16 +1,19 @@
 -- SPDX-License-Identifier: Apache-2.0
 import UpTransportSomeipCoreProofs.Common
+import UpTransportSomeipCoreProofs.Ids
 
 /-!
-# Header encoding, decoding, and round-trip proofs
+# Header encoding, decoding, builder, and round-trip proofs
 
 Proves:
 - Spec-level `parse_wire_bytes_roundtrip : ∀ w, SomeIp.parse w.bytes = some w`
 - `header::checked_wire_length`
-- `header::SomeIpHeader::{request, event, answer_to}`
+- `header::SomeIpHeader::{request, event, answer_to, parsed_message_type, with_*}`
+- `header::SomeIpMessage::{new, header, body}`
 - `header::encode_header_into` vs `SomeIp.Wire.bytes`
 - `header::encode_message_into` (all-or-nothing buffer preservation + exact wire bytes)
-- `header::decode_message` vs `SomeIp.parse`
+- `header::decode_message` (fail-closed validation against `SomeIp.parse`, `SomeIp.wireDomain .major`,
+  and `SomeIp.inbound` length/protocol/type rules)
 -/
 
 open Aeneas Aeneas.Std Result
@@ -69,7 +72,7 @@ theorem be_u32_roundtrip (x : UInt32) :
   rw [heq]
   exact UInt32.ofNat_toNat
 
-/-- New spec-level round-trip lemma: `SomeIp.parse w.bytes = some w` for all `w : SomeIp.Wire`. -/
+/-- Spec-level round-trip lemma: `SomeIp.parse w.bytes = some w` for all `w : SomeIp.Wire`. -/
 theorem parse_wire_bytes_roundtrip (w : SomeIp.Wire) :
     SomeIp.parse w.bytes = some w := by
   unfold SomeIp.parse SomeIp.Wire.bytes
@@ -82,15 +85,6 @@ theorem parse_wire_bytes_roundtrip (w : SomeIp.Wire) :
   simp only [hlen, ↓reduceIte]
   rw [be_u16_roundtrip, be_u16_roundtrip, be_u32_roundtrip, be_u16_roundtrip, be_u16_roundtrip]
 
-private theorem usize_cast_u64_val (x : Usize) : (UScalar.cast .U64 x).val = x.val := by
-  rw [UScalar.cast_val_eq]
-  have hx : x.val < 2 ^ 64 := by
-    have hlt := x.hBounds
-    cases System.Platform.numBits_eq with
-    | inl h32 => simp [UScalarTy.numBits, h32] at hlt; omega
-    | inr h64 => simp [UScalarTy.numBits, h64] at hlt; omega
-  exact Nat.mod_eq_of_lt (by simpa [UScalarTy.numBits] using hx)
-
 /-- `header::checked_wire_length` computes `8 + payload_len` iff `8 + payload_len < 2^32`. -/
 theorem checked_wire_length_refines (payload_len : Usize) :
     ∃ r, header.checked_wire_length payload_len = ok r ∧
@@ -101,32 +95,34 @@ theorem checked_wire_length_refines (payload_len : Usize) :
                       interface_version := 1#u8, message_type := 0#u8, return_code := 0#u8 } []).length.toNat =
              payload_len.val + 8
        | .Err e => e = .PayloadLengthOverflow ∧ ¬ (payload_len.val + 8 < 2 ^ 32)) := by
-  unfold header.checked_wire_length
-  simp only [lift, bind_ok, header.MAX_PAYLOAD_LEN_U64, header.SOMEIP_MIN_LENGTH_FIELD]
-  have hcast64 : (UScalar.cast .U64 payload_len).val = payload_len.val := usize_cast_u64_val payload_len
-  by_cases hgt : UScalar.cast .U64 payload_len > 4294967287#u64
-  · simp only [hgt, ↓reduceIte]
-    have hp : payload_len.val > 4294967287 := by
-      have : (UScalar.cast .U64 payload_len).val > 4294967287 := by scalar_tac
-      omega
-    exact ⟨_, rfl, rfl, by omega⟩
-  · simp only [hgt, ↓reduceIte]
-    have hle : payload_len.val ≤ 4294967287 := by
-      have : (UScalar.cast .U64 payload_len).val ≤ 4294967287 := by scalar_tac
-      omega
-    have hcast32 : (UScalar.cast .U32 payload_len).val = payload_len.val := by
+  unfold header.checked_wire_length up_core.platform.usize_to_u32
+  simp only [lift, bind_ok, header.SOMEIP_MIN_LENGTH_FIELD]
+  by_cases hle32 : payload_len ≤ 4294967295#usize
+  · simp only [hle32, ↓reduceIte, bind_ok]
+    have hp32 : payload_len.val ≤ 4294967295 := by scalar_tac
+    have hcast : (UScalar.cast .U32 payload_len).val = payload_len.val := by
       rw [UScalar.cast_val_eq]
       exact Nat.mod_eq_of_lt (by simp [UScalarTy.numBits]; omega)
-    have hadd : (core.num.U32.wrapping_add (UScalar.cast .U32 payload_len) 8#u32).val =
-        payload_len.val + 8 := by
-      rw [core.num.U32.wrapping_add_val_eq, hcast32]
-      have hsz : UScalar.size .U32 = 2 ^ 32 := by rw [UScalar.size_def]; rfl
+    have hchk := U32.checked_add_bv_spec (UScalar.cast .U32 payload_len) 8#u32
+    cases hadd : U32.checked_add (UScalar.cast .U32 payload_len) 8#u32 with
+    | none =>
+      rw [hadd] at hchk
+      have hmax : U32.max = 2 ^ 32 - 1 := by rw [U32.max_def, U32.numBits_def]; rfl
       have h8 : (8#u32).val = 8 := rfl
-      rw [hsz, h8]
+      rw [hcast, h8, hmax] at hchk
+      exact ⟨_, rfl, rfl, by omega⟩
+    | some total =>
+      rw [hadd] at hchk
+      have h8 : (8#u32).val = 8 := rfl
+      have hmax : U32.max = 2 ^ 32 - 1 := by rw [U32.max_def, U32.numBits_def]; rfl
+      rw [hcast, h8, hmax] at hchk
+      have ht : total.val = payload_len.val + 8 := by omega
+      refine ⟨_, rfl, by omega, ht, ?_⟩
+      simp only [absWire, UInt32.toNat_ofNat', ht]
       exact Nat.mod_eq_of_lt (by omega)
-    refine ⟨_, rfl, by omega, hadd, ?_⟩
-    simp only [absWire, UInt32.toNat_ofNat', hadd]
-    exact Nat.mod_eq_of_lt (by omega)
+  · simp only [hle32, ↓reduceIte, bind_ok]
+    have hp_gt : payload_len.val > 4294967295 := by scalar_tac
+    exact ⟨_, rfl, rfl, by omega⟩
 
 /-- Exact 16-byte big-endian list produced by `SomeIp.Wire.bytes` for empty body. -/
 theorem header_wire_bytes_eq (hdr : header.SomeIpHeader) :
@@ -161,103 +157,21 @@ theorem header_wire_bytes_eq (hdr : header.SomeIpHeader) :
     rw [UInt16.toNat_ofNat']; exact Nat.mod_eq_of_lt (by scalar_tac)
   simp [hs, hr, hl, hc, hse]
 
-private theorem u8_cast_u16_shr (x : U16) (k : U32) (hk : k.val < 16) :
-    UInt8.ofNat (UScalar.cast .U8 (core.num.U16.wrapping_shr x k)).val =
-      UInt8.ofNat (x.val / 2 ^ k.val) := by
-  have hshr : (core.num.U16.wrapping_shr x k).val = x.val / 2 ^ k.val := by
-    have hbv := core.num.U16.wrapping_shr_bv_eq x k
-    have hmod : k.val % 16 = k.val := Nat.mod_eq_of_lt hk
-    have hv : (core.num.U16.wrapping_shr x k).val = (core.num.U16.wrapping_shr x k).bv.toNat := rfl
-    rw [hv, hbv, hmod]
-    change (x.bv >>> k.val).toNat = _
-    rw [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
-    rfl
-  rw [UScalar.cast_val_eq, hshr]
-  simpa [UScalarTy.numBits] using uint8_ofNat_mod (x.val / 2 ^ k.val)
-
-private theorem u8_cast_u32_shr (x : U32) (k : U32) (hk : k.val < 32) :
-    UInt8.ofNat (UScalar.cast .U8 (core.num.U32.wrapping_shr x k)).val =
-      UInt8.ofNat (x.val / 2 ^ k.val) := by
-  have hshr : (core.num.U32.wrapping_shr x k).val = x.val / 2 ^ k.val := by
-    have hbv := core.num.U32.wrapping_shr_bv_eq x k
-    have hmod : k.val % 32 = k.val := Nat.mod_eq_of_lt hk
-    have hv : (core.num.U32.wrapping_shr x k).val = (core.num.U32.wrapping_shr x k).bv.toNat := rfl
-    rw [hv, hbv, hmod]
-    change (x.bv >>> k.val).toNat = _
-    rw [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
-    rfl
-  rw [UScalar.cast_val_eq, hshr]
-  simpa [UScalarTy.numBits] using uint8_ofNat_mod (x.val / 2 ^ k.val)
-
-private theorem u8_cast_u16 (x : U16) :
-    UInt8.ofNat (UScalar.cast .U8 x).val = UInt8.ofNat x.val := by
-  rw [UScalar.cast_val_eq]
-  simpa [UScalarTy.numBits] using uint8_ofNat_mod x.val
-
-private theorem u8_cast_u32 (x : U32) :
-    UInt8.ofNat (UScalar.cast .U8 x).val = UInt8.ofNat x.val := by
-  rw [UScalar.cast_val_eq]
-  simpa [UScalarTy.numBits] using uint8_ofNat_mod x.val
-
 /-- `header::encode_header_into` produces the exact 16 big-endian bytes of `SomeIp.Wire.bytes`. -/
 theorem encode_header_into_refines (hdr : header.SomeIpHeader) (out : Array U8 16#usize) :
     ∃ res, header.encode_header_into hdr out = ok res ∧
       absArr res = (absWire hdr []).bytes := by
-  have hspec : header.encode_header_into hdr out ⦃ res => absArr res = (absWire hdr []).bytes ⦄ := by
-    unfold header.encode_header_into
-    simp only [lift, bind_ok]
-    step with write_array_byte_spec as ⟨o1, ho1⟩
-    step with write_array_byte_spec as ⟨o2, ho2⟩
-    step with write_array_byte_spec as ⟨o3, ho3⟩
-    step with write_array_byte_spec as ⟨o4, ho4⟩
-    step with write_array_byte_spec as ⟨o5, ho5⟩
-    step with write_array_byte_spec as ⟨o6, ho6⟩
-    step with write_array_byte_spec as ⟨o7, ho7⟩
-    step with write_array_byte_spec as ⟨o8, ho8⟩
-    step with write_array_byte_spec as ⟨o9, ho9⟩
-    step with write_array_byte_spec as ⟨o10, ho10⟩
-    step with write_array_byte_spec as ⟨o11, ho11⟩
-    step with write_array_byte_spec as ⟨o12, ho12⟩
-    step with write_array_byte_spec as ⟨o13, ho13⟩
-    step with write_array_byte_spec as ⟨o14, ho14⟩
-    step with write_array_byte_spec as ⟨o15, ho15⟩
-    step with write_array_byte_spec as ⟨o16, ho16⟩
-    rw [header_wire_bytes_eq]
-    rw [absArr, ho16, ho15, ho14, ho13, ho12, ho11, ho10, ho9, ho8, ho7, ho6, ho5,
-      ho4, ho3, ho2, ho1]
-    have hlen : out.val.length = 16 := out.property
-    generalize out.val = l at hlen ⊢
-    rcases l with _ | ⟨b0, _ | ⟨b1, _ | ⟨b2, _ | ⟨b3, _ | ⟨b4, _ | ⟨b5, _ | ⟨b6, _ | ⟨b7, _ |
-      ⟨b8, _ | ⟨b9, _ | ⟨b10, _ | ⟨b11, _ | ⟨b12, _ | ⟨b13, _ | ⟨b14, _ | ⟨b15, _ | ⟨_, _⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
-    all_goals simp at hlen
-    simp only [
-      show (0 : Nat) < 16 by decide, show (1 : Nat) < 16 by decide,
-      show (2 : Nat) < 16 by decide, show (3 : Nat) < 16 by decide,
-      show (4 : Nat) < 16 by decide, show (5 : Nat) < 16 by decide,
-      show (6 : Nat) < 16 by decide, show (7 : Nat) < 16 by decide,
-      show (8 : Nat) < 16 by decide, show (9 : Nat) < 16 by decide,
-      show (10 : Nat) < 16 by decide, show (11 : Nat) < 16 by decide,
-      show (12 : Nat) < 16 by decide, show (13 : Nat) < 16 by decide,
-      show (14 : Nat) < 16 by decide, show (15 : Nat) < 16 by decide,
-      ↓reduceIte, List.set, List.map]
-    rw [u8_cast_u16_shr _ 8#u32 (by decide), u8_cast_u16, u8_cast_u16_shr _ 8#u32 (by decide),
-      u8_cast_u16, u8_cast_u32_shr _ 24#u32 (by decide), u8_cast_u32_shr _ 16#u32 (by decide),
-      u8_cast_u32_shr _ 8#u32 (by decide), u8_cast_u32, u8_cast_u16_shr _ 8#u32 (by decide),
-      u8_cast_u16, u8_cast_u16_shr _ 8#u32 (by decide), u8_cast_u16]
-    rfl
-  exact ok_of_spec hspec
-
-private theorem nat_shiftLeft_or_add (a b k : Nat) (hb : b < 2 ^ k) :
-    (a <<< k) ||| b = a * 2 ^ k + b := by
-  rw [← Nat.shiftLeft_add_eq_or_of_lt hb a, Nat.shiftLeft_eq]
-
-private theorem u16_or_val (a b : U16) : (a ||| b).val = a.val ||| b.val := by
-  change (a.bv ||| b.bv).toNat = _
-  exact BitVec.toNat_or a.bv b.bv
-
-private theorem u32_or_val (a b : U32) : (a ||| b).val = a.val ||| b.val := by
-  change (a.bv ||| b.bv).toNat = _
-  exact BitVec.toNat_or a.bv b.bv
+  unfold header.encode_header_into
+  obtain ⟨s0, s1, hs0, hs1, hs0v, hs1v⟩ := u16_to_be_bytes_eq hdr.service_id
+  obtain ⟨r0, r1, hr0, hr1, hr0v, hr1v⟩ := u16_to_be_bytes_eq hdr.method_or_event_id
+  obtain ⟨l0, l1, l2, l3, hl0, hl1, hl2, hl3, hl0v, hl1v, hl2v, hl3v⟩ := u32_to_be_bytes_eq hdr.length
+  obtain ⟨c0, c1, hc0, hc1, hc0v, hc1v⟩ := u16_to_be_bytes_eq hdr.client_id
+  obtain ⟨se0, se1, hse0, hse1, hse0v, hse1v⟩ := u16_to_be_bytes_eq hdr.session_id
+  simp only [lift, bind_ok, hs0, hs1, hr0, hr1, hl0, hl1, hl2, hl3, hc0, hc1, hse0, hse1]
+  refine ⟨_, rfl, ?_⟩
+  rw [header_wire_bytes_eq]
+  simp [absArr, Array.make, hs0v, hs1v, hr0v, hr1v, hl0v, hl1v, hl2v, hl3v,
+    hc0v, hc1v, hse0v, hse1v, uint8_ofNat_mod]
 
 private theorem read_be_u16_spec (input : Slice U8) (offset : Usize)
     (hbound : offset.val + 2 ≤ input.length) :
@@ -273,7 +187,7 @@ private theorem read_be_u16_spec (input : Slice U8) (offset : Usize)
   step with read_byte_or_zero_spec as ⟨b0, hb0⟩
   simp only [lift, bind_ok]
   step with read_byte_or_zero_spec as ⟨b1, hb1⟩
-  rw [hb0, hb1, dite_eq_left h0, dite_eq_left h1_val]
+  rw [hb0, hb1, dite_eq_left h0, dite_eq_left h1_val, u16_from_be_bytes_val]
   have hb0_eq : (input.val[offset.val]'h0).val = ((absBytes input)[offset.val]'(by simpa)).toNat :=
     (absBytes_getElem_toNat input offset.val h0).symm
   have hb1_eq : (input.val[(core.num.Usize.wrapping_add offset 1#usize).val]'h1_val).val =
@@ -288,29 +202,7 @@ private theorem read_be_u16_spec (input : Slice U8) (offset : Usize)
       have hk : k = 0 ∨ k = 1 := by simp at hk2; omega
       rcases hk with rfl | rfl <;> simp
   rw [SomeIp.number, htake]
-  simp only [List.foldl_cons, List.foldl_nil, Nat.zero_mul, Nat.zero_add]
-  set x0 := input.val[offset.val]'h0
-  set x1 := input.val[(core.num.Usize.wrapping_add offset 1#usize).val]'h1_val
-  have hx0 : x0.val < 256 := by scalar_tac
-  have hx1 : x1.val < 256 := by scalar_tac
-  have hhi_val : (UScalar.cast .U16 x0).val = x0.val := by scalar_tac
-  have hlo_val : (UScalar.cast .U16 x1).val = x1.val := by scalar_tac
-  have hshl_val : (core.num.U16.wrapping_shl (UScalar.cast .U16 x0) 8#u32).val = x0.val * 256 := by
-    have hbv := core.num.U16.wrapping_shl_bv_eq (UScalar.cast .U16 x0) 8#u32
-    have hv : (core.num.U16.wrapping_shl (UScalar.cast .U16 x0) 8#u32).val =
-        (core.num.U16.wrapping_shl (UScalar.cast .U16 x0) 8#u32).bv.toNat := rfl
-    rw [hv, hbv]
-    change ((UScalar.cast .U16 x0).bv <<< 8).toNat = _
-    rw [BitVec.toNat_shiftLeft]
-    have hc : (UScalar.cast .U16 x0).bv.toNat = x0.val := hhi_val
-    rw [hc, Nat.shiftLeft_eq]
-    exact Nat.mod_eq_of_lt (by simp [UScalarTy.numBits]; omega)
-  have hor_val : ((core.num.U16.wrapping_shl (UScalar.cast .U16 x0) 8#u32) |||
-      (UScalar.cast .U16 x1)).val = x0.val * 256 + x1.val := by
-    rw [u16_or_val, hshl_val, hlo_val]
-    have := nat_shiftLeft_or_add x0.val x1.val 8 (by omega)
-    simpa [Nat.shiftLeft_eq] using this
-  rw [hor_val, hb0_eq, hb1_eq]
+  simp only [List.foldl_cons, List.foldl_nil, Nat.zero_mul, Nat.zero_add, hb0_eq, hb1_eq]
 
 private theorem read_be_u32_spec (input : Slice U8) (offset : Usize)
     (hbound : offset.val + 4 ≤ input.length) :
@@ -338,7 +230,8 @@ private theorem read_be_u32_spec (input : Slice U8) (offset : Usize)
   step with read_byte_or_zero_spec as ⟨b1, hb1⟩
   step with read_byte_or_zero_spec as ⟨b2, hb2⟩
   step with read_byte_or_zero_spec as ⟨b3, hb3⟩
-  rw [hb0, hb1, hb2, hb3, dite_eq_left h0, dite_eq_left h1_val, dite_eq_left h2_val, dite_eq_left h3_val]
+  rw [hb0, hb1, hb2, hb3, dite_eq_left h0, dite_eq_left h1_val, dite_eq_left h2_val,
+    dite_eq_left h3_val, u32_from_be_bytes_val]
   have he0 : (input.val[offset.val]'h0).val = ((absBytes input)[offset.val]'(by simpa)).toNat :=
     (absBytes_getElem_toNat input offset.val h0).symm
   have he1 : (input.val[(core.num.Usize.wrapping_add offset 1#usize).val]'h1_val).val =
@@ -361,91 +254,94 @@ private theorem read_be_u32_spec (input : Slice U8) (offset : Usize)
       have hk : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 := by simp at hk2; omega
       rcases hk with rfl | rfl | rfl | rfl <;> simp
   rw [SomeIp.number, htake]
-  simp only [List.foldl_cons, List.foldl_nil, Nat.zero_mul, Nat.zero_add]
-  set x0 := input.val[offset.val]'h0
-  set x1 := input.val[(core.num.Usize.wrapping_add offset 1#usize).val]'h1_val
-  set x2 := input.val[(core.num.Usize.wrapping_add offset 2#usize).val]'h2_val
-  set x3 := input.val[(core.num.Usize.wrapping_add offset 3#usize).val]'h3_val
-  have hx0 : x0.val < 256 := by scalar_tac
-  have hx1 : x1.val < 256 := by scalar_tac
-  have hx2 : x2.val < 256 := by scalar_tac
-  have hx3 : x3.val < 256 := by scalar_tac
-  have hc0 : (UScalar.cast .U32 x0).val = x0.val := by scalar_tac
-  have hc1 : (UScalar.cast .U32 x1).val = x1.val := by scalar_tac
-  have hc2 : (UScalar.cast .U32 x2).val = x2.val := by scalar_tac
-  have hc3 : (UScalar.cast .U32 x3).val = x3.val := by scalar_tac
-  have hs0 : (core.num.U32.wrapping_shl (UScalar.cast .U32 x0) 24#u32).val = x0.val * 16777216 := by
-    have hbv := core.num.U32.wrapping_shl_bv_eq (UScalar.cast .U32 x0) 24#u32
-    have hv : (core.num.U32.wrapping_shl (UScalar.cast .U32 x0) 24#u32).val =
-        (core.num.U32.wrapping_shl (UScalar.cast .U32 x0) 24#u32).bv.toNat := rfl
-    rw [hv, hbv]
-    change ((UScalar.cast .U32 x0).bv <<< 24).toNat = _
-    rw [BitVec.toNat_shiftLeft, show (UScalar.cast .U32 x0).bv.toNat = x0.val from hc0, Nat.shiftLeft_eq]
-    exact Nat.mod_eq_of_lt (by simp [UScalarTy.numBits]; omega)
-  have hs1 : (core.num.U32.wrapping_shl (UScalar.cast .U32 x1) 16#u32).val = x1.val * 65536 := by
-    have hbv := core.num.U32.wrapping_shl_bv_eq (UScalar.cast .U32 x1) 16#u32
-    have hv : (core.num.U32.wrapping_shl (UScalar.cast .U32 x1) 16#u32).val =
-        (core.num.U32.wrapping_shl (UScalar.cast .U32 x1) 16#u32).bv.toNat := rfl
-    rw [hv, hbv]
-    change ((UScalar.cast .U32 x1).bv <<< 16).toNat = _
-    rw [BitVec.toNat_shiftLeft, show (UScalar.cast .U32 x1).bv.toNat = x1.val from hc1, Nat.shiftLeft_eq]
-    exact Nat.mod_eq_of_lt (by simp [UScalarTy.numBits]; omega)
-  have hs2 : (core.num.U32.wrapping_shl (UScalar.cast .U32 x2) 8#u32).val = x2.val * 256 := by
-    have hbv := core.num.U32.wrapping_shl_bv_eq (UScalar.cast .U32 x2) 8#u32
-    have hv : (core.num.U32.wrapping_shl (UScalar.cast .U32 x2) 8#u32).val =
-        (core.num.U32.wrapping_shl (UScalar.cast .U32 x2) 8#u32).bv.toNat := rfl
-    rw [hv, hbv]
-    change ((UScalar.cast .U32 x2).bv <<< 8).toNat = _
-    rw [BitVec.toNat_shiftLeft, show (UScalar.cast .U32 x2).bv.toNat = x2.val from hc2, Nat.shiftLeft_eq]
-    exact Nat.mod_eq_of_lt (by simp [UScalarTy.numBits]; omega)
-  have hor1 : (x0.val * 16777216) ||| (x1.val * 65536) = x0.val * 16777216 + x1.val * 65536 := by
-    have := nat_shiftLeft_or_add x0.val (x1.val * 65536) 24 (by omega)
-    simpa [Nat.shiftLeft_eq] using this
-  have hor2 : (x0.val * 16777216 + x1.val * 65536) ||| (x2.val * 256) =
-      x0.val * 16777216 + x1.val * 65536 + x2.val * 256 := by
-    have := nat_shiftLeft_or_add (x0.val * 256 + x1.val) (x2.val * 256) 16 (by omega)
-    have hmul : (x0.val * 256 + x1.val) * 2 ^ 16 = x0.val * 16777216 + x1.val * 65536 := by omega
-    rw [Nat.shiftLeft_eq, hmul] at this
-    exact this
-  have hor3 : (x0.val * 16777216 + x1.val * 65536 + x2.val * 256) ||| x3.val =
-      x0.val * 16777216 + x1.val * 65536 + x2.val * 256 + x3.val := by
-    have := nat_shiftLeft_or_add (x0.val * 65536 + x1.val * 256 + x2.val) x3.val 8 (by omega)
-    have hmul : (x0.val * 65536 + x1.val * 256 + x2.val) * 2 ^ 8 =
-        x0.val * 16777216 + x1.val * 65536 + x2.val * 256 := by omega
-    rw [Nat.shiftLeft_eq, hmul] at this
-    exact this
-  have hbv_all : (((core.num.U32.wrapping_shl (UScalar.cast .U32 x0) 24#u32 |||
-        core.num.U32.wrapping_shl (UScalar.cast .U32 x1) 16#u32) |||
-        core.num.U32.wrapping_shl (UScalar.cast .U32 x2) 8#u32) |||
-        UScalar.cast .U32 x3).val =
-      x0.val * 16777216 + x1.val * 65536 + x2.val * 256 + x3.val := by
-    rw [u32_or_val, u32_or_val, u32_or_val, hs0, hs1, hs2, hc3, hor1, hor2, hor3]
-  rw [hbv_all, he0, he1, he2, he3]
-  omega
+  simp only [List.foldl_cons, List.foldl_nil, Nat.zero_mul, Nat.zero_add, he0, he1, he2, he3]
 
-/-- `header::decode_message` agrees identically with `UPProtocol.Transport.SomeIp.parse`. -/
+/-- `header::SomeIpHeader::parsed_message_type` refines `isStandardMessageTypeByte` on `absWire`. -/
+theorem header_parsed_message_type_refines (hdr : header.SomeIpHeader) :
+    ∃ r, header.SomeIpHeader.impl.parsed_message_type hdr = ok r ∧
+      match r with
+      | some mt =>
+        (absWire hdr []).kind = absMessageTypeByte mt ∧
+        isStandardMessageTypeByte (absWire hdr []).kind = true
+      | none => isStandardMessageTypeByte (absWire hdr []).kind = false := by
+  unfold header.SomeIpHeader.impl.parsed_message_type
+  obtain ⟨r, hr, hspec⟩ := message_type_from_u8_refines hdr.message_type
+  refine ⟨r, hr, ?_⟩
+  cases r with
+  | none => simpa [absWire] using hspec
+  | some mt => exact ⟨hspec.1, hspec.2.1⟩
+
+/-- `header::decode_message` refines `UPProtocol.Transport.SomeIp.parse` together with fail-closed
+    length, protocol-version, interface-version (`SomeIp.wireDomain .major`), and standard
+    message-type validation (`SomeIp.inbound`). -/
 theorem decode_message_refines (input : Slice U8) :
     ∃ r, header.decode_message input = ok r ∧
       (match r with
-       | .Ok msg => SomeIp.parse (absBytes input) = some (absMsg msg)
-       | .Err e => e = .InputTooShort (Slice.len input) 16#usize ∧
-           SomeIp.parse (absBytes input) = none) := by
+       | .Ok msg =>
+         SomeIp.parse (absBytes input) = some (absMsg msg) ∧
+         8 ≤ (absMsg msg).length.toNat ∧
+         (absBytes input).length = (absMsg msg).length.toNat + 8 ∧
+         (absMsg msg).protocol = 1 ∧
+         SomeIp.wireDomain .major (absMsg msg).major.toNat = true ∧
+         isStandardMessageTypeByte (absMsg msg).kind = true
+       | .Err e =>
+         match SomeIp.parse (absBytes input) with
+         | none => e = .InputTooShort (Slice.len input) 16#usize
+         | some w =>
+           (w.length.toNat < 8 ∧ ∃ d, e = .InvalidLengthField d ∧ d.val = w.length.toNat) ∨
+           (8 ≤ w.length.toNat ∧ ¬ (w.body.length + 8 < 2 ^ 32) ∧ e = .PayloadLengthOverflow) ∨
+           (8 ≤ w.length.toNat ∧ w.body.length + 8 < 2 ^ 32 ∧
+             w.length.toNat ≠ w.body.length + 8 ∧
+             ∃ d exp, e = .LengthFieldMismatch d exp ∧
+               d.val = w.length.toNat ∧ exp.val = w.body.length + 8) ∨
+           (w.length.toNat = w.body.length + 8 ∧ w.protocol ≠ 1 ∧
+             ∃ p, e = .InvalidProtocolVersion p ∧ UInt8.ofNat p.val = w.protocol) ∨
+           (w.length.toNat = w.body.length + 8 ∧ w.protocol = 1 ∧
+             SomeIp.wireDomain .major w.major.toNat = false ∧
+             ∃ m, e = .InvalidInterfaceVersion m ∧ UInt8.ofNat m.val = w.major) ∨
+           (w.length.toNat = w.body.length + 8 ∧ w.protocol = 1 ∧
+             SomeIp.wireDomain .major w.major.toNat = true ∧
+             isStandardMessageTypeByte w.kind = false ∧
+             ∃ k, e = .InvalidMessageType k ∧ UInt8.ofNat k.val = w.kind)) := by
   have hspec : header.decode_message input ⦃ r =>
       match r with
-      | .Ok msg => SomeIp.parse (absBytes input) = some (absMsg msg)
-      | .Err e => e = .InputTooShort (Slice.len input) 16#usize ∧
-          SomeIp.parse (absBytes input) = none ⦄ := by
+      | .Ok msg =>
+        SomeIp.parse (absBytes input) = some (absMsg msg) ∧
+        8 ≤ (absMsg msg).length.toNat ∧
+        (absBytes input).length = (absMsg msg).length.toNat + 8 ∧
+        (absMsg msg).protocol = 1 ∧
+        SomeIp.wireDomain .major (absMsg msg).major.toNat = true ∧
+        isStandardMessageTypeByte (absMsg msg).kind = true
+      | .Err e =>
+        match SomeIp.parse (absBytes input) with
+        | none => e = .InputTooShort (Slice.len input) 16#usize
+        | some w =>
+          (w.length.toNat < 8 ∧ ∃ d, e = .InvalidLengthField d ∧ d.val = w.length.toNat) ∨
+          (8 ≤ w.length.toNat ∧ ¬ (w.body.length + 8 < 2 ^ 32) ∧ e = .PayloadLengthOverflow) ∨
+          (8 ≤ w.length.toNat ∧ w.body.length + 8 < 2 ^ 32 ∧
+            w.length.toNat ≠ w.body.length + 8 ∧
+            ∃ d exp, e = .LengthFieldMismatch d exp ∧
+              d.val = w.length.toNat ∧ exp.val = w.body.length + 8) ∨
+          (w.length.toNat = w.body.length + 8 ∧ w.protocol ≠ 1 ∧
+            ∃ p, e = .InvalidProtocolVersion p ∧ UInt8.ofNat p.val = w.protocol) ∨
+          (w.length.toNat = w.body.length + 8 ∧ w.protocol = 1 ∧
+            SomeIp.wireDomain .major w.major.toNat = false ∧
+            ∃ m, e = .InvalidInterfaceVersion m ∧ UInt8.ofNat m.val = w.major) ∨
+          (w.length.toNat = w.body.length + 8 ∧ w.protocol = 1 ∧
+            SomeIp.wireDomain .major w.major.toNat = true ∧
+            isStandardMessageTypeByte w.kind = false ∧
+            ∃ k, e = .InvalidMessageType k ∧ UInt8.ofNat k.val = w.kind) ⦄ := by
     unfold header.decode_message
-    simp only [header.SOMEIP_HEADER_LEN]
+    simp only [header.SOMEIP_HEADER_LEN, header.SOMEIP_MIN_LENGTH_FIELD, header.SOMEIP_PROTOCOL_VERSION]
     by_cases hlt : Slice.len input < 16#usize
     · simp only [hlt, ↓reduceIte, WP.spec_ok]
-      refine ⟨trivial, ?_⟩
-      unfold SomeIp.parse
-      have hlen : ¬ 16 ≤ input.val.length := by scalar_tac
-      simp [guard, absBytes_length, hlen, Bind.bind, Option.bind]
+      have hparse : SomeIp.parse (absBytes input) = none := by
+        unfold SomeIp.parse
+        have hlen : ¬ 16 ≤ input.val.length := by scalar_tac
+        simp [guard, absBytes_length, hlen, Bind.bind, Option.bind]
+      simp [hparse]
     · simp only [hlt, ↓reduceIte]
       have hge : 16 ≤ input.length := by scalar_tac
-      have hge_val : 16 ≤ input.val.length := hge
       step with read_be_u16_spec input 0#usize (by scalar_tac) as ⟨v0, hv0⟩
       step with read_be_u16_spec input 2#usize (by scalar_tac) as ⟨v1, hv1⟩
       step with read_be_u32_spec input 4#usize (by scalar_tac) as ⟨v2, hv2⟩
@@ -458,33 +354,122 @@ theorem decode_message_refines (input : Slice U8) :
       simp only [core.slice.Slice.get,
         core.slice.index.SliceIndexRangeFromUsizeSlice.get]
       have hge16 : (16#usize).val ≤ input.length := hge
-      simp only [hge16, ↓reduceIte, bind_ok, header.SomeIpMessage.impl.new, WP.spec_ok]
-      unfold SomeIp.parse absMsg absWire
-      have hlen : 16 ≤ (absBytes input).length := by rw [absBytes_length]; exact hge
-      simp only [guard, hlen, ↓reduceIte, Bind.bind, Pure.pure, Option.bind]
-      have hv5' : v5 = input.val[12]'(by omega) := by
-        rw [hv5, dite_eq_left (by scalar_tac)]
-      have hv6' : v6 = input.val[13]'(by omega) := by
-        rw [hv6, dite_eq_left (by scalar_tac)]
-      have hv7' : v7 = input.val[14]'(by omega) := by
-        rw [hv7, dite_eq_left (by scalar_tac)]
-      have hv8' : v8 = input.val[15]'(by omega) := by
-        rw [hv8, dite_eq_left (by scalar_tac)]
-      have hg12 : (absBytes input)[12]? = some (UInt8.ofNat v5.val) := by
-        rw [hv5']
-        simp [absBytes, List.getElem?_eq_getElem (by omega : 12 < input.val.length)]
-      have hg13 : (absBytes input)[13]? = some (UInt8.ofNat v6.val) := by
-        rw [hv6']
-        simp [absBytes, List.getElem?_eq_getElem (by omega : 13 < input.val.length)]
-      have hg14 : (absBytes input)[14]? = some (UInt8.ofNat v7.val) := by
-        rw [hv7']
-        simp [absBytes, List.getElem?_eq_getElem (by omega : 14 < input.val.length)]
-      have hg15 : (absBytes input)[15]? = some (UInt8.ofNat v8.val) := by
-        rw [hv8']
-        simp [absBytes, List.getElem?_eq_getElem (by omega : 15 < input.val.length)]
-      have hdrop : absBytes (input.drop 16#usize) = (absBytes input).drop 16 := by
-        simp [absBytes, Slice.drop, List.map_drop]
-      rw [hv0, hv1, hv2, hv3, hv4, hg12, hg13, hg14, hg15, hdrop]
+      simp only [hge16, ↓reduceIte, bind_ok]
+      set hdr : header.SomeIpHeader :=
+        { service_id := v0, method_or_event_id := v1, length := v2,
+          client_id := v3, session_id := v4, protocol_version := v5,
+          interface_version := v6, message_type := v7, return_code := v8 }
+      set tail : Slice U8 := input.drop 16#usize
+      have htail_len : tail.length = input.length - 16 := by
+        simp [tail, Slice.drop, Slice.length]
+      have hparse : SomeIp.parse (absBytes input) = some (absWire hdr (absBytes tail)) := by
+        unfold SomeIp.parse absWire
+        have hlen : 16 ≤ (absBytes input).length := by rw [absBytes_length]; exact hge
+        simp only [guard, hlen, ↓reduceIte, Bind.bind, Pure.pure, Option.bind]
+        have hge_val : 16 ≤ input.val.length := hge
+        have hv5' : v5 = input.val[12]'(by omega) := by rw [hv5, dite_eq_left (by scalar_tac)]
+        have hv6' : v6 = input.val[13]'(by omega) := by rw [hv6, dite_eq_left (by scalar_tac)]
+        have hv7' : v7 = input.val[14]'(by omega) := by rw [hv7, dite_eq_left (by scalar_tac)]
+        have hv8' : v8 = input.val[15]'(by omega) := by rw [hv8, dite_eq_left (by scalar_tac)]
+        have hg12 : (absBytes input)[12]? = some (UInt8.ofNat v5.val) := by
+          rw [hv5']; simp [absBytes, List.getElem?_eq_getElem (by omega : 12 < input.val.length)]
+        have hg13 : (absBytes input)[13]? = some (UInt8.ofNat v6.val) := by
+          rw [hv6']; simp [absBytes, List.getElem?_eq_getElem (by omega : 13 < input.val.length)]
+        have hg14 : (absBytes input)[14]? = some (UInt8.ofNat v7.val) := by
+          rw [hv7']; simp [absBytes, List.getElem?_eq_getElem (by omega : 14 < input.val.length)]
+        have hg15 : (absBytes input)[15]? = some (UInt8.ofNat v8.val) := by
+          rw [hv8']; simp [absBytes, List.getElem?_eq_getElem (by omega : 15 < input.val.length)]
+        have hdrop : absBytes tail = (absBytes input).drop 16 := by
+          simp [tail, absBytes, Slice.drop, List.map_drop]
+        rw [hv0, hv1, hv2, hv3, hv4, hg12, hg13, hg14, hg15, hdrop]
+      have hv2_toNat : (absWire hdr (absBytes tail)).length.toNat = v2.val := by
+        simp only [absWire, UInt32.toNat_ofNat']
+        exact Nat.mod_eq_of_lt (by scalar_tac)
+      have hv5_toNat : (absWire hdr (absBytes tail)).protocol.toNat = v5.val := by
+        simp only [absWire, UInt8.toNat_ofNat']
+        exact Nat.mod_eq_of_lt (by scalar_tac)
+      have hv6_toNat : (absWire hdr (absBytes tail)).major.toNat = v6.val := by
+        simp only [absWire, UInt8.toNat_ofNat']
+        exact Nat.mod_eq_of_lt (by scalar_tac)
+      have hbody_len : (absWire hdr (absBytes tail)).body.length = tail.length := absBytes_length tail
+      by_cases hshort : v2 < 8#u32
+      · simp only [hshort, ↓reduceIte, WP.spec_ok]
+        rw [hparse]
+        exact Or.inl ⟨by rw [hv2_toNat]; scalar_tac, v2, rfl, hv2_toNat.symm⟩
+      · have hv2_ge8 : 8 ≤ (absWire hdr (absBytes tail)).length.toNat := by
+          rw [hv2_toNat]; scalar_tac
+        simp only [hshort, ↓reduceIte]
+        obtain ⟨rc, hrc, hrc_spec⟩ := checked_wire_length_refines (Slice.len tail)
+        rw [hrc]; simp only [bind_ok]
+        cases rc with
+        | Err e =>
+          simp only [WP.spec_ok]
+          rw [hparse]
+          exact Or.inr (Or.inl ⟨hv2_ge8, by simpa [hbody_len] using hrc_spec.2, hrc_spec.1⟩)
+        | Ok exp =>
+          obtain ⟨hfit32, hexp, _⟩ := hrc_spec
+          have htl : (Slice.len tail).val = tail.length := rfl
+          rw [htl] at hfit32 hexp
+          by_cases hmis : (v2 != exp) = true
+          · simp only [hmis, ↓reduceIte, WP.spec_ok]
+            rw [hparse]
+            have hne : v2.val ≠ exp.val := by simpa using hmis
+            exact Or.inr (Or.inr (Or.inl ⟨hv2_ge8, by rw [hbody_len]; exact hfit32,
+              by rw [hv2_toNat, hbody_len]; omega, v2, exp, rfl, hv2_toNat.symm,
+              by rw [hbody_len]; exact hexp⟩))
+          · have hv2_eq_exp : v2.val = tail.length + 8 := by
+              have : v2.val = exp.val := by simpa using hmis
+              omega
+            have hw_len_eq : (absWire hdr (absBytes tail)).length.toNat =
+                (absWire hdr (absBytes tail)).body.length + 8 := by
+              rw [hv2_toNat, hbody_len, hv2_eq_exp]
+            simp only [hmis, Bool.false_eq_true, ↓reduceIte]
+            by_cases hproto : (v5 != 1#u8) = true
+            · simp only [hproto, ↓reduceIte, WP.spec_ok]
+              rw [hparse]
+              have hpne : (absWire hdr (absBytes tail)).protocol ≠ 1 := by
+                intro h1
+                have hv5_1 : v5.val = 1 := by rw [← hv5_toNat, h1]; rfl
+                have : v5.val ≠ 1 := by simpa using hproto
+                exact this hv5_1
+              exact Or.inr (Or.inr (Or.inr (Or.inl ⟨hw_len_eq, hpne, v5, rfl, rfl⟩)))
+            · have hv5_eq : v5.val = 1 := by simpa using hproto
+              have hproto_eq : (absWire hdr (absBytes tail)).protocol = 1 := by
+                simp [absWire, hdr, hv5_eq]
+              simp only [hproto, Bool.false_eq_true, ↓reduceIte, lift, bind_ok]
+              obtain ⟨bm, hbm, hbmeq⟩ := is_wire_valid_refines .Major
+                (core.convert.num.FromU16U8.from v6)
+              rw [hbm]; simp only [bind_ok]
+              have hfrom : (core.convert.num.FromU16U8.from v6).val = v6.val :=
+                core.convert.num.FromU16U8.from_val_eq v6
+              simp only [absField, hfrom] at hbmeq
+              cases bm with
+              | false =>
+                simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
+                rw [hparse]
+                exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl
+                  ⟨hw_len_eq, hproto_eq, by rw [hv6_toNat]; exact hbmeq.symm, v6, rfl, rfl⟩))))
+              | true =>
+                simp only [↓reduceIte]
+                obtain ⟨omt, homt, homt_spec⟩ := header_parsed_message_type_refines hdr
+                rw [homt]; simp only [bind_ok]
+                cases omt with
+                | none =>
+                  change WP.spec (ok (core.result.Result.Err (error.CodecError.InvalidMessageType v7))) _
+                  simp only [WP.spec_ok]
+                  rw [hparse]
+                  exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
+                    ⟨hw_len_eq, hproto_eq, by rw [hv6_toNat]; exact hbmeq.symm,
+                     by simpa [absWire] using homt_spec, v7, rfl, rfl⟩))))
+                | some mt =>
+                  change WP.spec (do
+                    let sim ← header.SomeIpMessage.impl.new hdr tail
+                    ok (core.result.Result.Ok sim)) _
+                  simp only [header.SomeIpMessage.impl.new, bind_ok, WP.spec_ok]
+                  refine ⟨hparse, hv2_ge8, ?_, hproto_eq,
+                    by rw [absMsg, hv6_toNat]; exact hbmeq.symm, by simpa [absMsg, absWire] using homt_spec.2⟩
+                  rw [absBytes_length, absMsg, hv2_toNat, hv2_eq_exp, htail_len]
+                  omega
   exact ok_of_spec hspec
 
 /-- Loop 0 invariant: copies `hdr_bytes[0..16]` into `out[0..16]`, preserving `out[16..]`. -/
@@ -1005,5 +990,71 @@ theorem header_answer_to_refines (req : header.SomeIpHeader) (kind : ids.Message
     · intro h; cases h
     · intro h; cases h
     · simp
+
+/-- `header::SomeIpHeader::with_service` updates only `SomeIp.Wire.service`. -/
+theorem header_with_service_refines (hdr : header.SomeIpHeader) (service_id : U16) (body : Bytes) :
+    ∃ hdr', header.SomeIpHeader.impl.with_service hdr service_id = ok hdr' ∧
+      absWire hdr' body = { absWire hdr body with service := UInt16.ofNat service_id.val } := by
+  exact ⟨{ hdr with service_id }, rfl, rfl⟩
+
+/-- `header::SomeIpHeader::with_resource` updates only `SomeIp.Wire.resource`. -/
+theorem header_with_resource_refines (hdr : header.SomeIpHeader) (resource_id : U16) (body : Bytes) :
+    ∃ hdr', header.SomeIpHeader.impl.with_resource hdr resource_id = ok hdr' ∧
+      absWire hdr' body = { absWire hdr body with resource := UInt16.ofNat resource_id.val } := by
+  exact ⟨{ hdr with method_or_event_id := resource_id }, rfl, rfl⟩
+
+/-- `header::SomeIpHeader::with_major` updates only `SomeIp.Wire.major`. -/
+theorem header_with_major_refines (hdr : header.SomeIpHeader) (interface_version : U8) (body : Bytes) :
+    ∃ hdr', header.SomeIpHeader.impl.with_major hdr interface_version = ok hdr' ∧
+      absWire hdr' body = { absWire hdr body with major := UInt8.ofNat interface_version.val } := by
+  exact ⟨{ hdr with interface_version }, rfl, rfl⟩
+
+/-- `header::SomeIpHeader::with_session` updates only `SomeIp.Wire.session`. -/
+theorem header_with_session_refines (hdr : header.SomeIpHeader) (session : ids.SessionId) (body : Bytes) :
+    ∃ hdr', header.SomeIpHeader.impl.with_session hdr session = ok hdr' ∧
+      absWire hdr' body = { absWire hdr body with session := UInt16.ofNat session.raw.val } := by
+  exact ⟨{ hdr with session_id := session.raw },
+    by simp [header.SomeIpHeader.impl.with_session, ids.SessionId.impl.get], rfl⟩
+
+/-- `header::SomeIpHeader::with_client` updates only `SomeIp.Wire.client`. -/
+theorem header_with_client_refines (hdr : header.SomeIpHeader) (client : ids.ClientId) (body : Bytes) :
+    ∃ hdr', header.SomeIpHeader.impl.with_client hdr client = ok hdr' ∧
+      absWire hdr' body = { absWire hdr body with client := UInt16.ofNat client.raw.val } := by
+  exact ⟨{ hdr with client_id := client.raw },
+    by simp [header.SomeIpHeader.impl.with_client, ids.ClientId.impl.get], rfl⟩
+
+/-- `header::SomeIpHeader::with_return_code` updates only `SomeIp.Wire.code`. -/
+theorem header_with_return_code_refines (hdr : header.SomeIpHeader) (code : ids.ReturnCode) (body : Bytes) :
+    ∃ hdr', header.SomeIpHeader.impl.with_return_code hdr code = ok hdr' ∧
+      absWire hdr' body = { absWire hdr body with code := UInt8.ofNat code.raw.val } := by
+  exact ⟨{ hdr with return_code := code.raw },
+    by simp [header.SomeIpHeader.impl.with_return_code, ids.ReturnCode.impl.as_u8], rfl⟩
+
+/-- `header::SomeIpHeader::with_protocol_version` updates only `SomeIp.Wire.protocol`. -/
+theorem header_with_protocol_version_refines (hdr : header.SomeIpHeader) (protocol_version : U8) (body : Bytes) :
+    ∃ hdr', header.SomeIpHeader.impl.with_protocol_version hdr protocol_version = ok hdr' ∧
+      absWire hdr' body = { absWire hdr body with protocol := UInt8.ofNat protocol_version.val } := by
+  exact ⟨{ hdr with protocol_version }, rfl, rfl⟩
+
+/-- `header::SomeIpHeader::with_message_type` updates only `SomeIp.Wire.kind`. -/
+theorem header_with_message_type_refines (hdr : header.SomeIpHeader) (message_type : U8) (body : Bytes) :
+    ∃ hdr', header.SomeIpHeader.impl.with_message_type hdr message_type = ok hdr' ∧
+      absWire hdr' body = { absWire hdr body with kind := UInt8.ofNat message_type.val } := by
+  exact ⟨{ hdr with message_type }, rfl, rfl⟩
+
+/-- `header::SomeIpHeader::with_length` updates only `SomeIp.Wire.length`. -/
+theorem header_with_length_refines (hdr : header.SomeIpHeader) (length : U32) (body : Bytes) :
+    ∃ hdr', header.SomeIpHeader.impl.with_length hdr length = ok hdr' ∧
+      absWire hdr' body = { absWire hdr body with length := UInt32.ofNat length.val } := by
+  exact ⟨{ hdr with length }, rfl, rfl⟩
+
+/-- `header::SomeIpMessage::{new, header, body}` pair and project exact `SomeIp.Wire` components. -/
+theorem message_new_accessors_refines (hdr : header.SomeIpHeader) (body : Slice U8) :
+    ∃ msg h b, header.SomeIpMessage.impl.new hdr body = ok msg ∧
+      header.SomeIpMessage.impl.header msg = ok h ∧
+      header.SomeIpMessage.impl.body msg = ok b ∧
+      absMsg msg = absWire h (absBytes b) ∧
+      h = hdr ∧ b = body := by
+  exact ⟨{ header := hdr, body }, hdr, body, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end UpTransportSomeipCoreProofs

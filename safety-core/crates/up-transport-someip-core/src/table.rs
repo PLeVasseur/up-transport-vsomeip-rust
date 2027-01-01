@@ -10,8 +10,8 @@ use core::fmt;
 
 /// One `(source, wire)` pair inside a SOME/IP identifier translation table.
 #[must_use]
-#[derive(Copy, Clone)]
-#[cfg_attr(not(charon), derive(Debug, PartialEq, Eq, Hash, PartialOrd, Ord))]
+#[derive(Copy, Clone, PartialEq, Eq)]
+#[cfg_attr(not(charon), derive(Debug, Hash, PartialOrd, Ord))]
 pub struct IdentifierRow {
     /// uProtocol source identifier value.
     pub source: u16,
@@ -99,28 +99,15 @@ fn read_pair_or_zero(pairs: &[(u16, u16)], idx: usize) -> (u16, u16) {
     }
 }
 
-fn direct_seen_before(direct: &[u16], end_idx: usize, target: u16) -> bool {
-    let mut prev: usize = 0;
-    while prev < end_idx {
-        if read_u16_or_zero(direct, prev) == target {
+fn direct_in_rows(rows: &[IdentifierRow], start: usize, end: usize, target: u16) -> bool {
+    let mut idx = start;
+    while idx < end {
+        if read_row_or_zero(rows, idx).source == target {
             return true;
-        }
-        prev = prev.wrapping_add(1);
-    }
-    false
-}
-
-fn count_unique_direct(direct: &[u16]) -> usize {
-    let mut unique: usize = 0;
-    let mut idx: usize = 0;
-    while idx < direct.len() {
-        let cur = read_u16_or_zero(direct, idx);
-        if !direct_seen_before(direct, idx, cur) {
-            unique = unique.wrapping_add(1);
         }
         idx = idx.wrapping_add(1);
     }
-    unique
+    false
 }
 
 fn record_fault(out: &mut [TableFault], written: &mut usize, total: &mut u128, fault: TableFault) {
@@ -194,7 +181,7 @@ fn collect_table_faults_prefix(
 ///     &[(0x7FFF, 0x7000)],
 /// )?;
 /// assert_eq!(table.to_wire(0x7FFF), Some(0x7000));
-/// assert_eq!(table.from_wire(0x7000), Some(0x7FFF));
+/// assert_eq!(table.to_source(0x7000), Some(0x7FFF));
 ///
 /// let bad_rows = [
 ///     IdentifierRow::new(0x7FFF, 0x7FFF),
@@ -240,11 +227,14 @@ pub struct IdentifierTable<const N: usize> {
 
 impl<const N: usize> IdentifierTable<N> {
     /// Merge `exceptions` followed by deduplicated `direct` rows (`SomeIp.Table.rows`),
-    /// verify capacity `<= N`, and validate zero range or collision faults (`SomeIp.conflict`).
+    /// enforcing capacity `<= N` during construction before scanning unbounded inputs, and
+    /// validate zero range or collision faults (`SomeIp.conflict`).
     ///
     /// # Errors
     ///
-    /// * [`TableError::CapacityExceeded`] when `exceptions.len() + unique(direct) > N`, before validation.
+    /// * [`TableError::CapacityExceeded`] when `exceptions.len() > N` (immediately, before
+    ///   scanning `direct`) or when deduplicating `direct` encounters an `(N + 1)`-th distinct
+    ///   row.
     /// * [`TableError::Conflict`] when any row violates domain bounds or shares a source or
     ///   wire identifier with another row, reporting the first fault in `tableFaults` order and
     ///   the exact unclipped total fault count.
@@ -253,21 +243,10 @@ impl<const N: usize> IdentifierTable<N> {
         direct: &[u16],
         exceptions: &[(u16, u16)],
     ) -> Result<Self, TableError> {
-        let unique_direct = count_unique_direct(direct);
-        let needed = match exceptions.len().checked_add(unique_direct) {
-            Some(total) => total,
-            None => {
-                return Err(TableError::CapacityExceeded {
-                    field,
-                    needed: exceptions.len().saturating_add(unique_direct),
-                    capacity: N,
-                });
-            }
-        };
-        if needed > N {
+        if exceptions.len() > N {
             return Err(TableError::CapacityExceeded {
                 field,
-                needed,
+                needed: exceptions.len(),
                 capacity: N,
             });
         }
@@ -283,10 +262,18 @@ impl<const N: usize> IdentifierTable<N> {
             ex_idx = ex_idx.wrapping_add(1);
         }
 
+        let direct_start = out_idx;
         let mut dir_idx: usize = 0;
         while dir_idx < direct.len() {
             let val = read_u16_or_zero(direct, dir_idx);
-            if !direct_seen_before(direct, dir_idx, val) {
+            if !direct_in_rows(rows.as_slice(), direct_start, out_idx, val) {
+                if out_idx >= N {
+                    return Err(TableError::CapacityExceeded {
+                        field,
+                        needed: N.saturating_add(1),
+                        capacity: N,
+                    });
+                }
                 let _ = write_row_array(
                     &mut rows,
                     out_idx,
@@ -346,7 +333,7 @@ impl<const N: usize> IdentifierTable<N> {
                 total_faults: 1,
             });
         }
-        if let Some(existing_src) = self.from_wire(value) {
+        if let Some(existing_src) = self.to_source(value) {
             return Err(TableError::Conflict {
                 field: self.field,
                 first_fault: TableFault {
@@ -394,10 +381,8 @@ impl<const N: usize> IdentifierTable<N> {
     }
 
     /// Translate a SOME/IP `wire` identifier back to its uProtocol source (`SomeIp.translate true`).
-    // Method name `from_wire(&self, ...)` is the specified inverse-lookup API paired with `to_wire`.
-    #[allow(clippy::wrong_self_convention)]
     #[must_use]
-    pub fn from_wire(&self, wire: u16) -> Option<u16> {
+    pub fn to_source(&self, wire: u16) -> Option<u16> {
         let active = self.rows();
         let mut idx: usize = 0;
         while idx < active.len() {
@@ -448,14 +433,29 @@ impl<const N: usize> fmt::Debug for IdentifierTable<N> {
     }
 }
 
-#[cfg(not(charon))]
 impl<const N: usize> PartialEq for IdentifierTable<N> {
     fn eq(&self, other: &Self) -> bool {
-        self.field == other.field && self.rows() == other.rows()
+        let field_eq = self.field == other.field;
+        if !field_eq || self.len != other.len {
+            return false;
+        }
+        let lhs = self.rows();
+        let rhs = other.rows();
+        if lhs.len() != rhs.len() {
+            return false;
+        }
+        let mut idx: usize = 0;
+        while idx < lhs.len() {
+            let row_eq = read_row_or_zero(lhs, idx) == read_row_or_zero(rhs, idx);
+            if !row_eq {
+                return false;
+            }
+            idx = idx.wrapping_add(1);
+        }
+        true
     }
 }
 
-#[cfg(not(charon))]
 impl<const N: usize> Eq for IdentifierTable<N> {}
 
 #[cfg(all(test, not(charon)))]
@@ -469,7 +469,7 @@ mod tests {
     fn record_fault_does_not_saturate_at_u32_or_u64_max() {
         let mut empty_out: [TableFault; 0] = [];
         let mut written: usize = 0;
-        let mut total: u128 = u32::MAX as u128;
+        let mut total: u128 = u128::from(u32::MAX);
         let fault = TableFault {
             first: IdentifierRow::new(17, 23),
             second: Some(IdentifierRow::new(17, 23)),
@@ -477,7 +477,7 @@ mod tests {
 
         record_fault(&mut empty_out, &mut written, &mut total, fault);
         assert_eq!(written, 0);
-        assert_eq!(total, (u32::MAX as u128).wrapping_add(1));
+        assert_eq!(total, u128::from(u32::MAX).wrapping_add(1));
 
         // Reach exact mathematical fault count 92_683 * 92_682 / 2 = 4_295_022_903 without clipping.
         let mut boundary_total: u128 = 4_295_022_902;
@@ -485,8 +485,8 @@ mod tests {
         assert_eq!(boundary_total, 4_295_022_903);
 
         // Also stays exact past u64::MAX (needed for 64-bit usize worst case).
-        let mut wide_total: u128 = u64::MAX as u128;
+        let mut wide_total: u128 = u128::from(u64::MAX);
         record_fault(&mut empty_out, &mut written, &mut wide_total, fault);
-        assert_eq!(wide_total, (u64::MAX as u128).wrapping_add(1));
+        assert_eq!(wide_total, u128::from(u64::MAX).wrapping_add(1));
     }
 }

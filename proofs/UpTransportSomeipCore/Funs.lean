@@ -23,7 +23,7 @@ set_option maxRecDepth 2048
 namespace UpTransportSomeipCore
 
 /-- [up_core::hex::decode_nibble]:
-    Source: '/cargo/vendor/up-core/src/hex.rs', lines 174:0-174:60
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/hex.rs', lines 208:0-208:60
     Name pattern: [up_core::hex::decode_nibble]
     Visibility: public -/
 @[rust_fun "up_core::hex::decode_nibble"]
@@ -94,24 +94,50 @@ def up_core.hex.decode_nibble
         else ok (core.result.Result.Err up_core.hex.HexError.InvalidDigit)
       else ok (core.result.Result.Err up_core.hex.HexError.InvalidDigit)
 
-/-- [up_core::uri::array_byte_or]:
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 155:0-155:92
-    Name pattern: [up_core::uri::array_byte_or] -/
-@[rust_fun "up_core::uri::array_byte_or"]
-def up_core.uri.array_byte_or
-  {N : Std.Usize} (buf : Array Std.U8 N) (index : Std.Usize)
-  (fallback : Std.U8) :
-  Result Std.U8
-  := do
-  let s ← lift (Array.to_slice buf)
-  let o ←
-    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s index
-  match o with
-  | none => ok fallback
-  | some value => ok value
+/-- [up_core::platform::usize_to_u32]:
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/platform.rs', lines 213:0-213:50
+    Name pattern: [up_core::platform::usize_to_u32]
+    Visibility: public -/
+@[rust_fun "up_core::platform::usize_to_u32"]
+def up_core.platform.usize_to_u32
+  (n : Std.Usize) : Result (Option Std.U32) := do
+  if n <= 4294967295#usize
+  then let i ← lift (UScalar.cast .U32 n)
+       ok (some i)
+  else ok none
+
+/-- [up_core::status::{up_core::status::RefusalCode}::INVALID_ARGUMENT]
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/status.rs', lines 702:4-702:36
+    Name pattern: [up_core::status::{up_core::status::RefusalCode}::INVALID_ARGUMENT]
+    Visibility: public -/
+@[global_simps, irreducible, rust_const
+  "up_core::status::{up_core::status::RefusalCode}::INVALID_ARGUMENT"]
+def up_core.status.RefusalCode.impl.INVALID_ARGUMENT
+  : up_core.status.RefusalCode :=
+  { refused_code := up_core.status.UCode.InvalidArgument }
+
+/-- [up_core::status::{up_core::status::RefusalCode}::RESOURCE_EXHAUSTED]
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/status.rs', lines 722:4-722:38
+    Name pattern: [up_core::status::{up_core::status::RefusalCode}::RESOURCE_EXHAUSTED]
+    Visibility: public -/
+@[global_simps, irreducible, rust_const
+  "up_core::status::{up_core::status::RefusalCode}::RESOURCE_EXHAUSTED"]
+def up_core.status.RefusalCode.impl.RESOURCE_EXHAUSTED
+  : up_core.status.RefusalCode :=
+  { refused_code := up_core.status.UCode.ResourceExhausted }
+
+/-- [up_core::status::{up_core::status::RefusalCode}::OUT_OF_RANGE]
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/status.rs', lines 734:4-734:32
+    Name pattern: [up_core::status::{up_core::status::RefusalCode}::OUT_OF_RANGE]
+    Visibility: public -/
+@[global_simps, irreducible, rust_const
+  "up_core::status::{up_core::status::RefusalCode}::OUT_OF_RANGE"]
+def up_core.status.RefusalCode.impl.OUT_OF_RANGE
+  : up_core.status.RefusalCode :=
+  { refused_code := up_core.status.UCode.OutOfRange }
 
 /-- [up_core::uri::WILDCARD_AUTHORITY_BYTE]
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 48:0-48:37
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 57:0-57:37
     Name pattern: [up_core::uri::WILDCARD_AUTHORITY_BYTE]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -119,7 +145,7 @@ def up_core.uri.array_byte_or
 def up_core.uri.WILDCARD_AUTHORITY_BYTE : Std.U8 := 42#u8
 
 /-- [up_core::uri::authority::{up_core::uri::AuthorityName}::is_wildcard]:
-    Source: '/cargo/vendor/up-core/src/uri/authority.rs', lines 215:4-215:37
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/authority.rs', lines 215:4-215:43
     Name pattern: [up_core::uri::authority::{up_core::uri::AuthorityName}::is_wildcard]
     Visibility: public -/
 @[rust_fun
@@ -128,19 +154,19 @@ def up_core.uri.authority.AuthorityName.impl.is_wildcard
   (self : up_core.uri.AuthorityName) : Result Bool := do
   if self.byte_len = 1#u8
   then
-    let i ← up_core.uri.array_byte_or self.octets 0#usize 0#u8
+    let i ← Array.index_usize self.octets 0#usize
     ok (i = up_core.uri.WILDCARD_AUTHORITY_BYTE)
   else ok false
 
 /-- [up_core::uri::MAX_AUTHORITY_LEN]
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 41:0-41:34
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 50:0-50:34
     Name pattern: [up_core::uri::MAX_AUTHORITY_LEN]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "up_core::uri::MAX_AUTHORITY_LEN"]
 def up_core.uri.MAX_AUTHORITY_LEN : Std.Usize := 128#usize
 
 /-- [up_core::uri::byte_or]:
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 147:0-147:69
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 167:0-167:69
     Name pattern: [up_core::uri::byte_or] -/
 @[rust_fun "up_core::uri::byte_or"]
 def up_core.uri.byte_or
@@ -155,7 +181,7 @@ def up_core.uri.byte_or
   | some value => ok value
 
 /-- [up_core::uri::host::is_ascii_lower]:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 12:0-12:46
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 12:0-12:46
     Name pattern: [up_core::uri::host::is_ascii_lower] -/
 @[rust_fun "up_core::uri::host::is_ascii_lower"]
 def up_core.uri.host.is_ascii_lower (byte : Std.U8) : Result Bool := do
@@ -163,7 +189,7 @@ def up_core.uri.host.is_ascii_lower (byte : Std.U8) : Result Bool := do
   ok (i < 26#u8)
 
 /-- [up_core::uri::host::is_ascii_digit]:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 8:0-8:46
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 8:0-8:46
     Name pattern: [up_core::uri::host::is_ascii_digit] -/
 @[rust_fun "up_core::uri::host::is_ascii_digit"]
 def up_core.uri.host.is_ascii_digit (byte : Std.U8) : Result Bool := do
@@ -171,7 +197,7 @@ def up_core.uri.host.is_ascii_digit (byte : Std.U8) : Result Bool := do
   ok (i < 10#u8)
 
 /-- [up_core::uri::host::is_host_char]:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 38:0-38:44
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 31:0-31:44
     Name pattern: [up_core::uri::host::is_host_char] -/
 @[rust_fun "up_core::uri::host::is_host_char"]
 def up_core.uri.host.is_host_char (byte : Std.U8) : Result Bool := do
@@ -191,7 +217,7 @@ def up_core.uri.host.is_host_char (byte : Std.U8) : Result Bool := do
       | _ => ok false
 
 /-- [up_core::uri::host::all_host_chars]: loop body 0:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 288:4-294:5
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 281:4-287:5
     Name pattern: [up_core::uri::host::all_host_chars] -/
 @[rust_loop_body, rust_fun "up_core::uri::host::all_host_chars"]
 def up_core.uri.host.all_host_chars_loop.body
@@ -213,7 +239,7 @@ def up_core.uri.host.all_host_chars_loop.body
   else ok (done valid)
 
 /-- [up_core::uri::host::all_host_chars]: loop 0:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 288:4-294:5
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 281:4-287:5
     Name pattern: [up_core::uri::host::all_host_chars] -/
 @[rust_loop, rust_fun "up_core::uri::host::all_host_chars"]
 def up_core.uri.host.all_host_chars_loop
@@ -226,7 +252,7 @@ def up_core.uri.host.all_host_chars_loop
     (idx, valid)
 
 /-- [up_core::uri::host::all_host_chars]:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 285:0-285:66
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 278:0-278:66
     Name pattern: [up_core::uri::host::all_host_chars] -/
 @[reducible, rust_fun "up_core::uri::host::all_host_chars"]
 def up_core.uri.host.all_host_chars
@@ -236,7 +262,7 @@ def up_core.uri.host.all_host_chars
   up_core.uri.host.all_host_chars_loop bytes stop start true
 
 /-- [up_core::uri::host::is_ascii_upper]:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 16:0-16:46
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 16:0-16:46
     Name pattern: [up_core::uri::host::is_ascii_upper] -/
 @[rust_fun "up_core::uri::host::is_ascii_upper"]
 def up_core.uri.host.is_ascii_upper (byte : Std.U8) : Result Bool := do
@@ -244,7 +270,7 @@ def up_core.uri.host.is_ascii_upper (byte : Std.U8) : Result Bool := do
   ok (i < 26#u8)
 
 /-- [up_core::uri::host::is_ipv_future_tail_char]:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 42:0-42:55
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 35:0-35:55
     Name pattern: [up_core::uri::host::is_ipv_future_tail_char] -/
 @[rust_fun "up_core::uri::host::is_ipv_future_tail_char"]
 def up_core.uri.host.is_ipv_future_tail_char
@@ -273,7 +299,7 @@ def up_core.uri.host.is_ipv_future_tail_char
       | _ => ok false
 
 /-- [up_core::uri::host::all_ipv_future_tail]: loop body 0:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 245:4-251:5
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 238:4-244:5
     Name pattern: [up_core::uri::host::all_ipv_future_tail] -/
 @[rust_loop_body, rust_fun "up_core::uri::host::all_ipv_future_tail"]
 def up_core.uri.host.all_ipv_future_tail_loop.body
@@ -295,7 +321,7 @@ def up_core.uri.host.all_ipv_future_tail_loop.body
   else ok (done valid)
 
 /-- [up_core::uri::host::all_ipv_future_tail]: loop 0:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 245:4-251:5
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 238:4-244:5
     Name pattern: [up_core::uri::host::all_ipv_future_tail] -/
 @[rust_loop, rust_fun "up_core::uri::host::all_ipv_future_tail"]
 def up_core.uri.host.all_ipv_future_tail_loop
@@ -308,7 +334,7 @@ def up_core.uri.host.all_ipv_future_tail_loop
     (idx, valid)
 
 /-- [up_core::uri::host::all_ipv_future_tail]:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 242:0-242:71
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 235:0-235:71
     Name pattern: [up_core::uri::host::all_ipv_future_tail] -/
 @[reducible, rust_fun "up_core::uri::host::all_ipv_future_tail"]
 def up_core.uri.host.all_ipv_future_tail
@@ -318,7 +344,7 @@ def up_core.uri.host.all_ipv_future_tail
   up_core.uri.host.all_ipv_future_tail_loop bytes stop start true
 
 /-- [up_core::uri::host::is_hex_digit]:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 21:0-21:44
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 21:0-21:44
     Name pattern: [up_core::uri::host::is_hex_digit] -/
 @[rust_fun "up_core::uri::host::is_hex_digit"]
 def up_core.uri.host.is_hex_digit (byte : Std.U8) : Result Bool := do
@@ -326,7 +352,7 @@ def up_core.uri.host.is_hex_digit (byte : Std.U8) : Result Bool := do
   core.result.Result.is_ok r
 
 /-- [up_core::uri::host::scan_hex_stop]: loop body 0:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 231:4-238:5
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 224:4-231:5
     Name pattern: [up_core::uri::host::scan_hex_stop] -/
 @[rust_loop_body, rust_fun "up_core::uri::host::scan_hex_stop"]
 def up_core.uri.host.scan_hex_stop_loop.body
@@ -349,7 +375,7 @@ def up_core.uri.host.scan_hex_stop_loop.body
   else ok (done idx)
 
 /-- [up_core::uri::host::scan_hex_stop]: loop 0:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 231:4-238:5
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 224:4-231:5
     Name pattern: [up_core::uri::host::scan_hex_stop] -/
 @[rust_loop, rust_fun "up_core::uri::host::scan_hex_stop"]
 def up_core.uri.host.scan_hex_stop_loop
@@ -363,7 +389,7 @@ def up_core.uri.host.scan_hex_stop_loop
     (idx, scanning)
 
 /-- [up_core::uri::host::scan_hex_stop]:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 228:0-228:66
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 221:0-221:66
     Name pattern: [up_core::uri::host::scan_hex_stop] -/
 @[reducible, rust_fun "up_core::uri::host::scan_hex_stop"]
 def up_core.uri.host.scan_hex_stop
@@ -373,7 +399,7 @@ def up_core.uri.host.scan_hex_stop
   up_core.uri.host.scan_hex_stop_loop bytes stop start true
 
 /-- [up_core::uri::host::is_valid_ipv_future_range]:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 255:0-255:88
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 248:0-248:88
     Name pattern: [up_core::uri::host::is_valid_ipv_future_range] -/
 @[rust_fun "up_core::uri::host::is_valid_ipv_future_range"]
 def up_core.uri.host.is_valid_ipv_future_range
@@ -448,7 +474,7 @@ def up_core.uri.host.is_valid_ipv_future_range
                     up_core.uri.host.all_ipv_future_tail bytes tail_start stop
 
 /-- [up_core::uri::host::find_double_colon]: loop body 0:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 187:4-202:1
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 180:4-195:1
     Name pattern: [up_core::uri::host::find_double_colon] -/
 @[rust_loop_body, rust_fun "up_core::uri::host::find_double_colon"]
 def up_core.uri.host.find_double_colon_loop.body
@@ -483,7 +509,7 @@ def up_core.uri.host.find_double_colon_loop.body
   else ok (done none)
 
 /-- [up_core::uri::host::find_double_colon]: loop 0:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 187:4-202:1
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 180:4-195:1
     Name pattern: [up_core::uri::host::find_double_colon] -/
 @[rust_loop, rust_fun "up_core::uri::host::find_double_colon"]
 def up_core.uri.host.find_double_colon_loop
@@ -495,7 +521,7 @@ def up_core.uri.host.find_double_colon_loop
     idx
 
 /-- [up_core::uri::host::find_double_colon]:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 181:0-181:78
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 174:0-174:78
     Name pattern: [up_core::uri::host::find_double_colon] -/
 @[rust_fun "up_core::uri::host::find_double_colon"]
 def up_core.uri.host.find_double_colon
@@ -517,7 +543,7 @@ def up_core.uri.host.find_double_colon
         up_core.uri.host.find_double_colon_loop bytes limit start
 
 /-- [up_core::uri::host::all_hex_digits]: loop body 0:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 122:4-128:5
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 115:4-121:5
     Name pattern: [up_core::uri::host::all_hex_digits] -/
 @[rust_loop_body, rust_fun "up_core::uri::host::all_hex_digits"]
 def up_core.uri.host.all_hex_digits_loop.body
@@ -539,7 +565,7 @@ def up_core.uri.host.all_hex_digits_loop.body
   else ok (done valid)
 
 /-- [up_core::uri::host::all_hex_digits]: loop 0:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 122:4-128:5
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 115:4-121:5
     Name pattern: [up_core::uri::host::all_hex_digits] -/
 @[rust_loop, rust_fun "up_core::uri::host::all_hex_digits"]
 def up_core.uri.host.all_hex_digits_loop
@@ -552,7 +578,7 @@ def up_core.uri.host.all_hex_digits_loop
     (idx, valid)
 
 /-- [up_core::uri::host::all_hex_digits]:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 119:0-119:66
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 112:0-112:66
     Name pattern: [up_core::uri::host::all_hex_digits] -/
 @[reducible, rust_fun "up_core::uri::host::all_hex_digits"]
 def up_core.uri.host.all_hex_digits
@@ -562,7 +588,7 @@ def up_core.uri.host.all_hex_digits
   up_core.uri.host.all_hex_digits_loop bytes stop start true
 
 /-- [up_core::uri::host::is_valid_h16_range]:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 132:0-132:81
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 125:0-125:81
     Name pattern: [up_core::uri::host::is_valid_h16_range] -/
 @[rust_fun "up_core::uri::host::is_valid_h16_range"]
 def up_core.uri.host.is_valid_h16_range
@@ -582,7 +608,7 @@ def up_core.uri.host.is_valid_h16_range
       else up_core.uri.host.all_hex_digits bytes start stop
 
 /-- [up_core::uri::host::is_valid_ipv4_octet_range]:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 51:0-51:88
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 44:0-44:88
     Name pattern: [up_core::uri::host::is_valid_ipv4_octet_range] -/
 @[rust_fun "up_core::uri::host::is_valid_ipv4_octet_range"]
 def up_core.uri.host.is_valid_ipv4_octet_range
@@ -657,7 +683,7 @@ def up_core.uri.host.is_valid_ipv4_octet_range
           else ok false
 
 /-- [up_core::uri::host::is_valid_ipv4_range]: loop body 0:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 102:4-117:1
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 95:4-110:1
     Name pattern: [up_core::uri::host::is_valid_ipv4_range] -/
 @[rust_loop_body, rust_fun "up_core::uri::host::is_valid_ipv4_range"]
 def up_core.uri.host.is_valid_ipv4_range_loop.body
@@ -698,7 +724,7 @@ def up_core.uri.host.is_valid_ipv4_range_loop.body
     else ok (done false)
 
 /-- [up_core::uri::host::is_valid_ipv4_range]: loop 0:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 102:4-117:1
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 95:4-110:1
     Name pattern: [up_core::uri::host::is_valid_ipv4_range] -/
 @[rust_loop, rust_fun "up_core::uri::host::is_valid_ipv4_range"]
 def up_core.uri.host.is_valid_ipv4_range_loop
@@ -713,7 +739,7 @@ def up_core.uri.host.is_valid_ipv4_range_loop
     (seg_start, dots, idx)
 
 /-- [up_core::uri::host::is_valid_ipv4_range]:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 95:0-95:82
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 88:0-88:82
     Name pattern: [up_core::uri::host::is_valid_ipv4_range] -/
 @[rust_fun "up_core::uri::host::is_valid_ipv4_range"]
 def up_core.uri.host.is_valid_ipv4_range
@@ -730,7 +756,7 @@ def up_core.uri.host.is_valid_ipv4_range
       up_core.uri.host.is_valid_ipv4_range_loop bytes stop start 0#usize start
 
 /-- [up_core::uri::host::count_ipv6_groups_range]: loop body 0:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 158:4-179:1
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 151:4-172:1
     Name pattern: [up_core::uri::host::count_ipv6_groups_range] -/
 @[rust_loop_body, rust_fun "up_core::uri::host::count_ipv6_groups_range"]
 def up_core.uri.host.count_ipv6_groups_range_loop.body
@@ -777,7 +803,7 @@ def up_core.uri.host.count_ipv6_groups_range_loop.body
       else ok (done none)
 
 /-- [up_core::uri::host::count_ipv6_groups_range]: loop 0:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 158:4-179:1
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 151:4-172:1
     Name pattern: [up_core::uri::host::count_ipv6_groups_range] -/
 @[rust_loop, rust_fun "up_core::uri::host::count_ipv6_groups_range"]
 def up_core.uri.host.count_ipv6_groups_range_loop
@@ -792,7 +818,7 @@ def up_core.uri.host.count_ipv6_groups_range_loop
     (seg_start, count, idx)
 
 /-- [up_core::uri::host::count_ipv6_groups_range]:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 143:0-148:18
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 136:0-141:18
     Name pattern: [up_core::uri::host::count_ipv6_groups_range] -/
 @[rust_fun "up_core::uri::host::count_ipv6_groups_range"]
 def up_core.uri.host.count_ipv6_groups_range
@@ -814,7 +840,7 @@ def up_core.uri.host.count_ipv6_groups_range
           0#usize start
 
 /-- [up_core::uri::host::is_valid_ipv6_range]:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 204:0-204:82
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 197:0-197:82
     Name pattern: [up_core::uri::host::is_valid_ipv6_range] -/
 @[rust_fun "up_core::uri::host::is_valid_ipv6_range"]
 def up_core.uri.host.is_valid_ipv6_range
@@ -862,7 +888,7 @@ def up_core.uri.host.is_valid_ipv6_range
         | some _ => ok false
 
 /-- [up_core::uri::host::is_valid_host_range]:
-    Source: '/cargo/vendor/up-core/src/uri/host.rs', lines 298:0-298:82
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/host.rs', lines 291:0-291:82
     Name pattern: [up_core::uri::host::is_valid_host_range] -/
 @[rust_fun "up_core::uri::host::is_valid_host_range"]
 def up_core.uri.host.is_valid_host_range
@@ -925,7 +951,7 @@ def up_core.uri.host.is_valid_host_range
             else up_core.uri.host.all_host_chars bytes start stop
 
 /-- [up_core::uri::authority::{up_core::uri::AuthorityName}::is_valid]:
-    Source: '/cargo/vendor/up-core/src/uri/authority.rs', lines 261:4-261:34
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/authority.rs', lines 268:4-268:34
     Name pattern: [up_core::uri::authority::{up_core::uri::AuthorityName}::is_valid]
     Visibility: public -/
 @[rust_fun "up_core::uri::authority::{up_core::uri::AuthorityName}::is_valid"]
@@ -942,7 +968,7 @@ def up_core.uri.authority.AuthorityName.impl.is_valid
       up_core.uri.host.is_valid_host_range s 0#usize declared_len
 
 /-- [up_core::uri::WILDCARD_ENTITY_TYPE_ID]
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 51:0-51:38
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 60:0-60:38
     Name pattern: [up_core::uri::WILDCARD_ENTITY_TYPE_ID]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -950,7 +976,7 @@ def up_core.uri.authority.AuthorityName.impl.is_valid
 def up_core.uri.WILDCARD_ENTITY_TYPE_ID : Std.U16 := 65535#u16
 
 /-- [up_core::uri::WILDCARD_ENTITY_INSTANCE_ID]
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 54:0-54:42
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 63:0-63:42
     Name pattern: [up_core::uri::WILDCARD_ENTITY_INSTANCE_ID]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -958,21 +984,21 @@ def up_core.uri.WILDCARD_ENTITY_TYPE_ID : Std.U16 := 65535#u16
 def up_core.uri.WILDCARD_ENTITY_INSTANCE_ID : Std.U16 := 65535#u16
 
 /-- [up_core::uri::WILDCARD_VERSION_MAJOR]
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 57:0-57:36
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 66:0-66:36
     Name pattern: [up_core::uri::WILDCARD_VERSION_MAJOR]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "up_core::uri::WILDCARD_VERSION_MAJOR"]
 def up_core.uri.WILDCARD_VERSION_MAJOR : Std.U8 := 255#u8
 
 /-- [up_core::uri::WILDCARD_RESOURCE_ID]
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 60:0-60:35
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 69:0-69:35
     Name pattern: [up_core::uri::WILDCARD_RESOURCE_ID]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "up_core::uri::WILDCARD_RESOURCE_ID"]
 def up_core.uri.WILDCARD_RESOURCE_ID : Std.U16 := 65535#u16
 
 /-- [up_core::uri::{impl core::clone::Clone for up_core::uri::AuthorityName}::clone]:
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 97:9-97:14
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 111:9-111:14
     Name pattern: [up_core::uri::{core::clone::Clone<up_core::uri::AuthorityName>}::clone]
     Visibility: public -/
 @[rust_fun
@@ -983,8 +1009,17 @@ def up_core.uri.AuthorityName.Insts.CoreCloneClone.clone
   let i ← lift (core.clone.impls.CloneU8.clone self.byte_len)
   ok { octets := a, byte_len := i }
 
+/-- [up_core::uri::{up_core::uri::UUriError}::refusal_code]:
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 237:4-237:50
+    Name pattern: [up_core::uri::{up_core::uri::UUriError}::refusal_code]
+    Visibility: public -/
+@[rust_fun "up_core::uri::{up_core::uri::UUriError}::refusal_code"]
+def up_core.uri.UUriError.impl.refusal_code
+  (self : up_core.uri.UUriError) : Result up_core.status.RefusalCode := do
+  ok up_core.status.RefusalCode.impl.INVALID_ARGUMENT
+
 /-- [up_core::uri::{up_core::uri::EntityId}::from_parts]:
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 250:4-250:67
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 280:4-280:67
     Name pattern: [up_core::uri::{up_core::uri::EntityId}::from_parts]
     Visibility: public -/
 @[rust_fun "up_core::uri::{up_core::uri::EntityId}::from_parts"]
@@ -999,7 +1034,7 @@ def up_core.uri.EntityId.impl.from_parts
   ok { packed }
 
 /-- [up_core::uri::{up_core::uri::EntityId}::type_id]:
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 278:4-278:38
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 308:4-308:38
     Name pattern: [up_core::uri::{up_core::uri::EntityId}::type_id]
     Visibility: public -/
 @[rust_fun "up_core::uri::{up_core::uri::EntityId}::type_id"]
@@ -1009,7 +1044,7 @@ def up_core.uri.EntityId.impl.type_id
   ok (UScalar.cast .U16 i)
 
 /-- [up_core::uri::{up_core::uri::EntityId}::instance_id]:
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 284:4-284:42
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 314:4-314:42
     Name pattern: [up_core::uri::{up_core::uri::EntityId}::instance_id]
     Visibility: public -/
 @[rust_fun "up_core::uri::{up_core::uri::EntityId}::instance_id"]
@@ -1019,7 +1054,7 @@ def up_core.uri.EntityId.impl.instance_id
   ok (UScalar.cast .U16 i)
 
 /-- [up_core::uri::{up_core::uri::EntityId}::has_wildcard_type]:
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 290:4-290:49
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 320:4-320:49
     Name pattern: [up_core::uri::{up_core::uri::EntityId}::has_wildcard_type]
     Visibility: public -/
 @[rust_fun "up_core::uri::{up_core::uri::EntityId}::has_wildcard_type"]
@@ -1029,7 +1064,7 @@ def up_core.uri.EntityId.impl.has_wildcard_type
   ok (i = up_core.uri.WILDCARD_ENTITY_TYPE_ID)
 
 /-- [up_core::uri::{up_core::uri::EntityId}::has_wildcard_instance]:
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 296:4-296:53
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 326:4-326:53
     Name pattern: [up_core::uri::{up_core::uri::EntityId}::has_wildcard_instance]
     Visibility: public -/
 @[rust_fun "up_core::uri::{up_core::uri::EntityId}::has_wildcard_instance"]
@@ -1039,7 +1074,7 @@ def up_core.uri.EntityId.impl.has_wildcard_instance
   ok (i = up_core.uri.WILDCARD_ENTITY_INSTANCE_ID)
 
 /-- [up_core::uri::{up_core::uri::EntityId}::is_valid]:
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 302:4-302:40
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 332:4-332:40
     Name pattern: [up_core::uri::{up_core::uri::EntityId}::is_valid]
     Visibility: public -/
 @[rust_fun "up_core::uri::{up_core::uri::EntityId}::is_valid"]
@@ -1049,7 +1084,7 @@ def up_core.uri.EntityId.impl.is_valid
   ok (i != 0#u16)
 
 /-- [up_core::uri::{up_core::uri::UUri}::validate]:
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 522:4-522:51
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 621:4-621:51
     Name pattern: [up_core::uri::{up_core::uri::UUri}::validate]
     Visibility: public -/
 @[rust_fun "up_core::uri::{up_core::uri::UUri}::validate"]
@@ -1072,7 +1107,7 @@ def up_core.uri.UUri.impl.validate
     else ok (core.result.Result.Err up_core.uri.UUriError.InvalidAuthority)
 
 /-- [up_core::uri::{up_core::uri::UUri}::from_packed_fields]:
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 365:4-370:13
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 464:4-469:13
     Name pattern: [up_core::uri::{up_core::uri::UUri}::from_packed_fields]
     Visibility: public -/
 @[rust_fun "up_core::uri::{up_core::uri::UUri}::from_packed_fields"]
@@ -1090,7 +1125,7 @@ def up_core.uri.UUri.impl.from_packed_fields
     }
 
 /-- [up_core::uri::{up_core::uri::UUri}::new]:
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 348:4-353:32
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 378:4-383:32
     Name pattern: [up_core::uri::{up_core::uri::UUri}::new]
     Visibility: public -/
 @[rust_fun "up_core::uri::{up_core::uri::UUri}::new"]
@@ -1108,7 +1143,7 @@ def up_core.uri.UUri.impl.new
   | core.result.Result.Err err => ok (core.result.Result.Err err)
 
 /-- [up_core::uri::{up_core::uri::UUri}::uentity_type_id]:
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 457:4-457:46
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 556:4-556:46
     Name pattern: [up_core::uri::{up_core::uri::UUri}::uentity_type_id]
     Visibility: public -/
 @[rust_fun "up_core::uri::{up_core::uri::UUri}::uentity_type_id"]
@@ -1117,7 +1152,7 @@ def up_core.uri.UUri.impl.uentity_type_id
   up_core.uri.EntityId.impl.type_id self.entity_field
 
 /-- [up_core::uri::{up_core::uri::UUri}::uentity_instance_id]:
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 463:4-463:50
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 562:4-562:50
     Name pattern: [up_core::uri::{up_core::uri::UUri}::uentity_instance_id]
     Visibility: public -/
 @[rust_fun "up_core::uri::{up_core::uri::UUri}::uentity_instance_id"]
@@ -1126,7 +1161,7 @@ def up_core.uri.UUri.impl.uentity_instance_id
   up_core.uri.EntityId.impl.instance_id self.entity_field
 
 /-- [up_core::uri::{up_core::uri::UUri}::uentity_major_version]:
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 469:4-469:51
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 568:4-568:51
     Name pattern: [up_core::uri::{up_core::uri::UUri}::uentity_major_version]
     Visibility: public -/
 @[rust_fun "up_core::uri::{up_core::uri::UUri}::uentity_major_version"]
@@ -1135,7 +1170,7 @@ def up_core.uri.UUri.impl.uentity_major_version
   ok self.major_field
 
 /-- [up_core::uri::{up_core::uri::UUri}::resource_id]:
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 475:4-475:42
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 574:4-574:42
     Name pattern: [up_core::uri::{up_core::uri::UUri}::resource_id]
     Visibility: public -/
 @[rust_fun "up_core::uri::{up_core::uri::UUri}::resource_id"]
@@ -1144,7 +1179,7 @@ def up_core.uri.UUri.impl.resource_id
   ok self.resource_field
 
 /-- [up_core::uri::{up_core::uri::UUri}::is_valid]:
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 504:4-504:34
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 603:4-603:34
     Name pattern: [up_core::uri::{up_core::uri::UUri}::is_valid]
     Visibility: public -/
 @[rust_fun "up_core::uri::{up_core::uri::UUri}::is_valid"]
@@ -1157,7 +1192,7 @@ def up_core.uri.UUri.impl.is_valid
   else ok false
 
 /-- [up_core::uri::{up_core::uri::UUri}::has_wildcard_authority]:
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 543:4-543:48
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 642:4-642:54
     Name pattern: [up_core::uri::{up_core::uri::UUri}::has_wildcard_authority]
     Visibility: public -/
 @[rust_fun "up_core::uri::{up_core::uri::UUri}::has_wildcard_authority"]
@@ -1166,7 +1201,7 @@ def up_core.uri.UUri.impl.has_wildcard_authority
   up_core.uri.authority.AuthorityName.impl.is_wildcard self.authority_field
 
 /-- [up_core::uri::{up_core::uri::UUri}::has_wildcard_entity_type]:
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 549:4-549:56
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 648:4-648:56
     Name pattern: [up_core::uri::{up_core::uri::UUri}::has_wildcard_entity_type]
     Visibility: public -/
 @[rust_fun "up_core::uri::{up_core::uri::UUri}::has_wildcard_entity_type"]
@@ -1175,7 +1210,7 @@ def up_core.uri.UUri.impl.has_wildcard_entity_type
   up_core.uri.EntityId.impl.has_wildcard_type self.entity_field
 
 /-- [up_core::uri::{up_core::uri::UUri}::has_wildcard_entity_instance]:
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 555:4-555:60
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 654:4-654:60
     Name pattern: [up_core::uri::{up_core::uri::UUri}::has_wildcard_entity_instance]
     Visibility: public -/
 @[rust_fun "up_core::uri::{up_core::uri::UUri}::has_wildcard_entity_instance"]
@@ -1184,7 +1219,7 @@ def up_core.uri.UUri.impl.has_wildcard_entity_instance
   up_core.uri.EntityId.impl.has_wildcard_instance self.entity_field
 
 /-- [up_core::uri::{up_core::uri::UUri}::has_wildcard_version]:
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 561:4-561:52
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 660:4-660:52
     Name pattern: [up_core::uri::{up_core::uri::UUri}::has_wildcard_version]
     Visibility: public -/
 @[rust_fun "up_core::uri::{up_core::uri::UUri}::has_wildcard_version"]
@@ -1193,7 +1228,7 @@ def up_core.uri.UUri.impl.has_wildcard_version
   ok (self.major_field = up_core.uri.WILDCARD_VERSION_MAJOR)
 
 /-- [up_core::uri::{up_core::uri::UUri}::has_wildcard_resource_id]:
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 567:4-567:56
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 666:4-666:56
     Name pattern: [up_core::uri::{up_core::uri::UUri}::has_wildcard_resource_id]
     Visibility: public -/
 @[rust_fun "up_core::uri::{up_core::uri::UUri}::has_wildcard_resource_id"]
@@ -1202,7 +1237,7 @@ def up_core.uri.UUri.impl.has_wildcard_resource_id
   ok (self.resource_field = up_core.uri.WILDCARD_RESOURCE_ID)
 
 /-- [up_core::uri::{up_core::uri::UUri}::is_wildcard]:
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 573:4-573:37
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 672:4-672:43
     Name pattern: [up_core::uri::{up_core::uri::UUri}::is_wildcard]
     Visibility: public -/
 @[rust_fun "up_core::uri::{up_core::uri::UUri}::is_wildcard"]
@@ -1226,7 +1261,7 @@ def up_core.uri.UUri.impl.is_wildcard
         else up_core.uri.UUri.impl.has_wildcard_resource_id self
 
 /-- [up_core::uri::{up_core::uri::UUri}::is_concrete]:
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 583:4-583:37
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 682:4-682:43
     Name pattern: [up_core::uri::{up_core::uri::UUri}::is_concrete]
     Visibility: public -/
 @[rust_fun "up_core::uri::{up_core::uri::UUri}::is_concrete"]
@@ -1236,7 +1271,7 @@ def up_core.uri.UUri.impl.is_concrete
   ok (¬ b)
 
 /-- [up_core::uri::{up_core::uri::UUri}::is_rpc_method]:
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 589:4-589:45
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 688:4-688:45
     Name pattern: [up_core::uri::{up_core::uri::UUri}::is_rpc_method]
     Visibility: public -/
 @[rust_fun "up_core::uri::{up_core::uri::UUri}::is_rpc_method"]
@@ -1249,7 +1284,7 @@ def up_core.uri.UUri.impl.is_rpc_method
   else ok false
 
 /-- [up_core::uri::{up_core::uri::UUri}::is_event]:
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 602:4-602:40
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 701:4-701:40
     Name pattern: [up_core::uri::{up_core::uri::UUri}::is_event]
     Visibility: public -/
 @[rust_fun "up_core::uri::{up_core::uri::UUri}::is_event"]
@@ -1282,14 +1317,14 @@ def cookie.SERVER_MAGIC_COOKIE : Array Std.U8 16#usize :=
     ]
 
 /-- [up_transport_someip_core::header::{up_transport_someip_core::header::SomeIpMessage<'a>}::body]:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 281:4-283:5
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 277:4-279:5
     Visibility: public -/
 def header.SomeIpMessage.impl.body
   (self : header.SomeIpMessage) : Result (Slice Std.U8) := do
   ok self.body
 
 /-- [up_transport_someip_core::header::{up_transport_someip_core::header::SomeIpMessage<'a>}::header]:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 275:4-277:5
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 271:4-273:5
     Visibility: public -/
 def header.SomeIpMessage.impl.header
   (self : header.SomeIpMessage) : Result header.SomeIpHeader := do
@@ -1341,14 +1376,14 @@ def cookie.is_magic_cookie
     else ok false
 
 /-- [up_transport_someip_core::error::{impl core::clone::Clone for up_transport_someip_core::error::TableError}::clone]:
-    Source: 'crates/up-transport-someip-core/src/error.rs', lines 39:15-39:20
+    Source: 'crates/up-transport-someip-core/src/error.rs', lines 13:15-13:20
     Visibility: public -/
 def error.TableError.Insts.CoreCloneClone.clone
   (self : error.TableError) : Result error.TableError := do
   ok self
 
 /-- Trait implementation: [up_transport_someip_core::error::{impl core::clone::Clone for up_transport_someip_core::error::TableError}]
-    Source: 'crates/up-transport-someip-core/src/error.rs', lines 39:15-39:20 -/
+    Source: 'crates/up-transport-someip-core/src/error.rs', lines 13:15-13:20 -/
 @[reducible]
 def error.TableError.Insts.CoreCloneClone : core.clone.Clone error.TableError
   := {
@@ -1356,22 +1391,33 @@ def error.TableError.Insts.CoreCloneClone : core.clone.Clone error.TableError
 }
 
 /-- Trait implementation: [up_transport_someip_core::error::{impl core::marker::Copy for up_transport_someip_core::error::TableError}]
-    Source: 'crates/up-transport-someip-core/src/error.rs', lines 39:9-39:13 -/
+    Source: 'crates/up-transport-someip-core/src/error.rs', lines 13:9-13:13 -/
 @[reducible]
 def error.TableError.Insts.CoreMarkerCopy : core.marker.Copy error.TableError
   := {
   cloneInst := error.TableError.Insts.CoreCloneClone
 }
 
+/-- [up_transport_someip_core::error::{up_transport_someip_core::error::TableError}::refusal_code]:
+    Source: 'crates/up-transport-someip-core/src/error.rs', lines 38:4-43:5
+    Visibility: public -/
+def error.TableError.impl.refusal_code
+  (self : error.TableError) : Result up_core.status.RefusalCode := do
+  match self with
+  | error.TableError.CapacityExceeded _ _ _ =>
+    ok up_core.status.RefusalCode.impl.RESOURCE_EXHAUSTED
+  | error.TableError.Conflict _ _ _ =>
+    ok up_core.status.RefusalCode.impl.INVALID_ARGUMENT
+
 /-- [up_transport_someip_core::error::{impl core::clone::Clone for up_transport_someip_core::error::MappingError}::clone]:
-    Source: 'crates/up-transport-someip-core/src/error.rs', lines 90:15-90:20
+    Source: 'crates/up-transport-someip-core/src/error.rs', lines 63:15-63:20
     Visibility: public -/
 def error.MappingError.Insts.CoreCloneClone.clone
   (self : error.MappingError) : Result error.MappingError := do
   ok self
 
 /-- Trait implementation: [up_transport_someip_core::error::{impl core::clone::Clone for up_transport_someip_core::error::MappingError}]
-    Source: 'crates/up-transport-someip-core/src/error.rs', lines 90:15-90:20 -/
+    Source: 'crates/up-transport-someip-core/src/error.rs', lines 63:15-63:20 -/
 @[reducible]
 def error.MappingError.Insts.CoreCloneClone : core.clone.Clone
   error.MappingError := {
@@ -1379,22 +1425,47 @@ def error.MappingError.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [up_transport_someip_core::error::{impl core::marker::Copy for up_transport_someip_core::error::MappingError}]
-    Source: 'crates/up-transport-someip-core/src/error.rs', lines 90:9-90:13 -/
+    Source: 'crates/up-transport-someip-core/src/error.rs', lines 63:9-63:13 -/
 @[reducible]
 def error.MappingError.Insts.CoreMarkerCopy : core.marker.Copy
   error.MappingError := {
   cloneInst := error.MappingError.Insts.CoreCloneClone
 }
 
+/-- [up_transport_someip_core::error::{up_transport_someip_core::error::MappingError}::refusal_code]:
+    Source: 'crates/up-transport-someip-core/src/error.rs', lines 106:4-118:5
+    Visibility: public -/
+def error.MappingError.impl.refusal_code
+  (self : error.MappingError) : Result up_core.status.RefusalCode := do
+  match self with
+  | error.MappingError.NonConcreteUri =>
+    ok up_core.status.RefusalCode.impl.INVALID_ARGUMENT
+  | error.MappingError.InvalidAuthority =>
+    ok up_core.status.RefusalCode.impl.INVALID_ARGUMENT
+  | error.MappingError.InvalidResource _ =>
+    ok up_core.status.RefusalCode.impl.INVALID_ARGUMENT
+  | error.MappingError.DuplicateField _ =>
+    ok up_core.status.RefusalCode.impl.INVALID_ARGUMENT
+  | error.MappingError.NoWireImage _ _ =>
+    ok up_core.status.RefusalCode.impl.OUT_OF_RANGE
+  | error.MappingError.UnmappedSource _ _ =>
+    ok up_core.status.RefusalCode.impl.OUT_OF_RANGE
+  | error.MappingError.UnmappedWire _ _ =>
+    ok up_core.status.RefusalCode.impl.OUT_OF_RANGE
+  | error.MappingError.TableDeployment err =>
+    error.TableError.impl.refusal_code err
+  | error.MappingError.UriConstruction _ =>
+    ok up_core.status.RefusalCode.impl.INVALID_ARGUMENT
+
 /-- [up_transport_someip_core::error::{impl core::clone::Clone for up_transport_someip_core::error::CodecError}::clone]:
-    Source: 'crates/up-transport-someip-core/src/error.rs', lines 187:15-187:20
+    Source: 'crates/up-transport-someip-core/src/error.rs', lines 167:15-167:20
     Visibility: public -/
 def error.CodecError.Insts.CoreCloneClone.clone
   (self : error.CodecError) : Result error.CodecError := do
   ok self
 
 /-- Trait implementation: [up_transport_someip_core::error::{impl core::clone::Clone for up_transport_someip_core::error::CodecError}]
-    Source: 'crates/up-transport-someip-core/src/error.rs', lines 187:15-187:20 -/
+    Source: 'crates/up-transport-someip-core/src/error.rs', lines 167:15-167:20 -/
 @[reducible]
 def error.CodecError.Insts.CoreCloneClone : core.clone.Clone error.CodecError
   := {
@@ -1402,22 +1473,53 @@ def error.CodecError.Insts.CoreCloneClone : core.clone.Clone error.CodecError
 }
 
 /-- Trait implementation: [up_transport_someip_core::error::{impl core::marker::Copy for up_transport_someip_core::error::CodecError}]
-    Source: 'crates/up-transport-someip-core/src/error.rs', lines 187:9-187:13 -/
+    Source: 'crates/up-transport-someip-core/src/error.rs', lines 167:9-167:13 -/
 @[reducible]
 def error.CodecError.Insts.CoreMarkerCopy : core.marker.Copy error.CodecError
   := {
   cloneInst := error.CodecError.Insts.CoreCloneClone
 }
 
+/-- [up_transport_someip_core::error::{up_transport_someip_core::error::CodecError}::refusal_code]:
+    Source: 'crates/up-transport-someip-core/src/error.rs', lines 218:4-233:5
+    Visibility: public -/
+def error.CodecError.impl.refusal_code
+  (self : error.CodecError) : Result up_core.status.RefusalCode := do
+  match self with
+  | error.CodecError.InputTooShort _ _ =>
+    ok up_core.status.RefusalCode.impl.INVALID_ARGUMENT
+  | error.CodecError.OutputTooSmall _ =>
+    ok up_core.status.RefusalCode.impl.RESOURCE_EXHAUSTED
+  | error.CodecError.PayloadLengthOverflow =>
+    ok up_core.status.RefusalCode.impl.OUT_OF_RANGE
+  | error.CodecError.InvalidLengthField _ =>
+    ok up_core.status.RefusalCode.impl.INVALID_ARGUMENT
+  | error.CodecError.LengthFieldMismatch _ _ =>
+    ok up_core.status.RefusalCode.impl.INVALID_ARGUMENT
+  | error.CodecError.InvalidProtocolVersion _ =>
+    ok up_core.status.RefusalCode.impl.INVALID_ARGUMENT
+  | error.CodecError.InvalidInterfaceVersion _ =>
+    ok up_core.status.RefusalCode.impl.INVALID_ARGUMENT
+  | error.CodecError.InvalidMessageType _ =>
+    ok up_core.status.RefusalCode.impl.INVALID_ARGUMENT
+  | error.CodecError.RouteKindMismatch _ _ =>
+    ok up_core.status.RefusalCode.impl.INVALID_ARGUMENT
+  | error.CodecError.ZeroRequestSession =>
+    ok up_core.status.RefusalCode.impl.INVALID_ARGUMENT
+  | error.CodecError.InvalidAnswerMessageType _ =>
+    ok up_core.status.RefusalCode.impl.INVALID_ARGUMENT
+  | error.CodecError.ZeroErrorReturnCode =>
+    ok up_core.status.RefusalCode.impl.INVALID_ARGUMENT
+
 /-- [up_transport_someip_core::error::{impl core::clone::Clone for up_transport_someip_core::error::SomeIpError}::clone]:
-    Source: 'crates/up-transport-someip-core/src/error.rs', lines 269:15-269:20
+    Source: 'crates/up-transport-someip-core/src/error.rs', lines 266:15-266:20
     Visibility: public -/
 def error.SomeIpError.Insts.CoreCloneClone.clone
   (self : error.SomeIpError) : Result error.SomeIpError := do
   ok self
 
 /-- Trait implementation: [up_transport_someip_core::error::{impl core::clone::Clone for up_transport_someip_core::error::SomeIpError}]
-    Source: 'crates/up-transport-someip-core/src/error.rs', lines 269:15-269:20 -/
+    Source: 'crates/up-transport-someip-core/src/error.rs', lines 266:15-266:20 -/
 @[reducible]
 def error.SomeIpError.Insts.CoreCloneClone : core.clone.Clone error.SomeIpError
   := {
@@ -1425,45 +1527,111 @@ def error.SomeIpError.Insts.CoreCloneClone : core.clone.Clone error.SomeIpError
 }
 
 /-- Trait implementation: [up_transport_someip_core::error::{impl core::marker::Copy for up_transport_someip_core::error::SomeIpError}]
-    Source: 'crates/up-transport-someip-core/src/error.rs', lines 269:9-269:13 -/
+    Source: 'crates/up-transport-someip-core/src/error.rs', lines 266:9-266:13 -/
 @[reducible]
 def error.SomeIpError.Insts.CoreMarkerCopy : core.marker.Copy error.SomeIpError
   := {
   cloneInst := error.SomeIpError.Insts.CoreCloneClone
 }
 
+/-- [up_transport_someip_core::error::{up_transport_someip_core::error::SomeIpError}::refusal_code]:
+    Source: 'crates/up-transport-someip-core/src/error.rs', lines 281:4-288:5
+    Visibility: public -/
+def error.SomeIpError.impl.refusal_code
+  (self : error.SomeIpError) : Result up_core.status.RefusalCode := do
+  match self with
+  | error.SomeIpError.Table err => error.TableError.impl.refusal_code err
+  | error.SomeIpError.Mapping err => error.MappingError.impl.refusal_code err
+  | error.SomeIpError.Codec err => error.CodecError.impl.refusal_code err
+  | error.SomeIpError.Uri err => up_core.uri.UUriError.impl.refusal_code err
+
+/-- [up_transport_someip_core::error::{impl core::convert::From<up_transport_someip_core::error::TableError> for up_transport_someip_core::error::SomeIpError}::from]:
+    Source: 'crates/up-transport-someip-core/src/error.rs', lines 292:4-294:5
+    Visibility: public -/
+def error.SomeIpError.Insts.CoreConvertFromTableError.from
+  (err : error.TableError) : Result error.SomeIpError := do
+  ok (error.SomeIpError.Table err)
+
+/-- Trait implementation: [up_transport_someip_core::error::{impl core::convert::From<up_transport_someip_core::error::TableError> for up_transport_someip_core::error::SomeIpError}]
+    Source: 'crates/up-transport-someip-core/src/error.rs', lines 291:0-295:1 -/
+@[reducible]
+def error.SomeIpError.Insts.CoreConvertFromTableError : core.convert.From
+  error.SomeIpError error.TableError := {
+  «from» := error.SomeIpError.Insts.CoreConvertFromTableError.from
+}
+
+/-- [up_transport_someip_core::error::{impl core::convert::From<up_transport_someip_core::error::MappingError> for up_transport_someip_core::error::SomeIpError}::from]:
+    Source: 'crates/up-transport-someip-core/src/error.rs', lines 298:4-300:5
+    Visibility: public -/
+def error.SomeIpError.Insts.CoreConvertFromMappingError.from
+  (err : error.MappingError) : Result error.SomeIpError := do
+  ok (error.SomeIpError.Mapping err)
+
+/-- Trait implementation: [up_transport_someip_core::error::{impl core::convert::From<up_transport_someip_core::error::MappingError> for up_transport_someip_core::error::SomeIpError}]
+    Source: 'crates/up-transport-someip-core/src/error.rs', lines 297:0-301:1 -/
+@[reducible]
+def error.SomeIpError.Insts.CoreConvertFromMappingError : core.convert.From
+  error.SomeIpError error.MappingError := {
+  «from» := error.SomeIpError.Insts.CoreConvertFromMappingError.from
+}
+
+/-- [up_transport_someip_core::error::{impl core::convert::From<up_transport_someip_core::error::CodecError> for up_transport_someip_core::error::SomeIpError}::from]:
+    Source: 'crates/up-transport-someip-core/src/error.rs', lines 304:4-306:5
+    Visibility: public -/
+def error.SomeIpError.Insts.CoreConvertFromCodecError.from
+  (err : error.CodecError) : Result error.SomeIpError := do
+  ok (error.SomeIpError.Codec err)
+
+/-- Trait implementation: [up_transport_someip_core::error::{impl core::convert::From<up_transport_someip_core::error::CodecError> for up_transport_someip_core::error::SomeIpError}]
+    Source: 'crates/up-transport-someip-core/src/error.rs', lines 303:0-307:1 -/
+@[reducible]
+def error.SomeIpError.Insts.CoreConvertFromCodecError : core.convert.From
+  error.SomeIpError error.CodecError := {
+  «from» := error.SomeIpError.Insts.CoreConvertFromCodecError.from
+}
+
+/-- [up_transport_someip_core::error::{impl core::convert::From<up_core::uri::UUriError> for up_transport_someip_core::error::SomeIpError}::from]:
+    Source: 'crates/up-transport-someip-core/src/error.rs', lines 310:4-312:5
+    Visibility: public -/
+def error.SomeIpError.Insts.CoreConvertFromUUriError.from
+  (err : up_core.uri.UUriError) : Result error.SomeIpError := do
+  ok (error.SomeIpError.Uri err)
+
+/-- Trait implementation: [up_transport_someip_core::error::{impl core::convert::From<up_core::uri::UUriError> for up_transport_someip_core::error::SomeIpError}]
+    Source: 'crates/up-transport-someip-core/src/error.rs', lines 309:0-313:1 -/
+@[reducible]
+def error.SomeIpError.Insts.CoreConvertFromUUriError : core.convert.From
+  error.SomeIpError up_core.uri.UUriError := {
+  «from» := error.SomeIpError.Insts.CoreConvertFromUUriError.from
+}
+
 /-- [up_transport_someip_core::header::SOMEIP_HEADER_LEN]
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 12:0-12:40
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 14:0-14:40
     Visibility: public -/
 @[global_simps, irreducible]
 def header.SOMEIP_HEADER_LEN : Std.Usize := 16#usize
 
 /-- [up_transport_someip_core::header::SOMEIP_PROTOCOL_VERSION]
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 15:0-15:42
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 17:0-17:42
     Visibility: public -/
 @[global_simps, irreducible]
 def header.SOMEIP_PROTOCOL_VERSION : Std.U8 := 1#u8
 
 /-- [up_transport_someip_core::header::SOMEIP_MIN_LENGTH_FIELD]
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 18:0-18:43
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 20:0-20:43
     Visibility: public -/
 @[global_simps, irreducible]
 def header.SOMEIP_MIN_LENGTH_FIELD : Std.U32 := 8#u32
 
-/-- [up_transport_someip_core::header::MAX_PAYLOAD_LEN_U64]
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 21:0-21:45 -/
-@[global_simps, irreducible]
-def header.MAX_PAYLOAD_LEN_U64 : Std.U64 := 4294967287#u64
-
 /-- [up_transport_someip_core::header::{impl core::clone::Clone for up_transport_someip_core::header::SomeIpHeader}::clone]:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 28:15-28:20
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 24:15-24:20
     Visibility: public -/
 def header.SomeIpHeader.Insts.CoreCloneClone.clone
   (self : header.SomeIpHeader) : Result header.SomeIpHeader := do
   ok self
 
 /-- Trait implementation: [up_transport_someip_core::header::{impl core::clone::Clone for up_transport_someip_core::header::SomeIpHeader}]
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 28:15-28:20 -/
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 24:15-24:20 -/
 @[reducible]
 def header.SomeIpHeader.Insts.CoreCloneClone : core.clone.Clone
   header.SomeIpHeader := {
@@ -1471,7 +1639,7 @@ def header.SomeIpHeader.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [up_transport_someip_core::header::{impl core::marker::Copy for up_transport_someip_core::header::SomeIpHeader}]
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 28:9-28:13 -/
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 24:9-24:13 -/
 @[reducible]
 def header.SomeIpHeader.Insts.CoreMarkerCopy : core.marker.Copy
   header.SomeIpHeader := {
@@ -1479,21 +1647,21 @@ def header.SomeIpHeader.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [up_transport_someip_core::mapping::{up_transport_someip_core::mapping::RouteKey}::resource]:
-    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 270:4-272:5
+    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 272:4-274:5
     Visibility: public -/
 def mapping.RouteKey.impl.resource
   (self : mapping.RouteKey) : Result ids.ResourceId := do
   ok self.resource
 
 /-- [up_transport_someip_core::mapping::{up_transport_someip_core::mapping::RouteKey}::major]:
-    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 265:4-267:5
+    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 267:4-269:5
     Visibility: public -/
 def mapping.RouteKey.impl.major
   (self : mapping.RouteKey) : Result ids.InterfaceVersion := do
   ok self.major
 
 /-- [up_transport_someip_core::mapping::{up_transport_someip_core::mapping::RouteKey}::service]:
-    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 260:4-262:5
+    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 262:4-264:5
     Visibility: public -/
 def mapping.RouteKey.impl.service
   (self : mapping.RouteKey) : Result ids.ServiceId := do
@@ -1698,23 +1866,24 @@ def ids.ServiceId.impl.get (self : ids.ServiceId) : Result Std.U16 := do
   ok self.raw
 
 /-- [up_transport_someip_core::header::checked_wire_length]:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 302:0-308:1
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 298:0-306:1
     Visibility: public -/
 def header.checked_wire_length
   (payload_len : Std.Usize) :
   Result (core.result.Result Std.U32 error.CodecError)
   := do
-  let i ← lift (UScalar.cast .U64 payload_len)
-  if i > header.MAX_PAYLOAD_LEN_U64
-  then ok (core.result.Result.Err error.CodecError.PayloadLengthOverflow)
-  else
-    let i1 ← lift (UScalar.cast .U32 payload_len)
-    let i2 ←
-      lift (core.num.U32.wrapping_add i1 header.SOMEIP_MIN_LENGTH_FIELD)
-    ok (core.result.Result.Ok i2)
+  let o ← up_core.platform.usize_to_u32 payload_len
+  match o with
+  | none => ok (core.result.Result.Err error.CodecError.PayloadLengthOverflow)
+  | some len32 =>
+    let o1 ← lift (U32.checked_add len32 header.SOMEIP_MIN_LENGTH_FIELD)
+    match o1 with
+    | none =>
+      ok (core.result.Result.Err error.CodecError.PayloadLengthOverflow)
+    | some total => ok (core.result.Result.Ok total)
 
 /-- [up_transport_someip_core::header::{up_transport_someip_core::header::SomeIpHeader}::request]:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 60:4-91:5
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 56:4-87:5
     Visibility: public -/
 def header.SomeIpHeader.impl.request
   (route : mapping.RouteKey) (client : ids.ClientId) (session : ids.SessionId)
@@ -1763,7 +1932,7 @@ def header.SomeIpHeader.impl.request
       ids.ResourceKind.Method actual_kind))
 
 /-- [up_transport_someip_core::header::{up_transport_someip_core::header::SomeIpHeader}::event]:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 100:4-127:5
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 96:4-123:5
     Visibility: public -/
 def header.SomeIpHeader.impl.event
   (route : mapping.RouteKey) (session : ids.SessionId)
@@ -1807,7 +1976,7 @@ def header.SomeIpHeader.impl.event
       ids.ResourceKind.Event actual_kind))
 
 /-- [up_transport_someip_core::header::{up_transport_someip_core::header::SomeIpHeader}::answer_to]:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 142:4-172:5
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 138:4-168:5
     Visibility: public -/
 def header.SomeIpHeader.impl.answer_to
   (req : header.SomeIpHeader) (kind : ids.MessageType) (code : ids.ReturnCode)
@@ -1919,14 +2088,14 @@ def ids.MessageType.impl.from_u8
       else ok none
 
 /-- [up_transport_someip_core::header::{up_transport_someip_core::header::SomeIpHeader}::parsed_message_type]:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 176:4-178:5
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 172:4-174:5
     Visibility: public -/
 def header.SomeIpHeader.impl.parsed_message_type
   (self : header.SomeIpHeader) : Result (Option ids.MessageType) := do
   ids.MessageType.impl.from_u8 self.message_type
 
 /-- [up_transport_someip_core::header::{up_transport_someip_core::header::SomeIpHeader}::with_service]:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 182:4-185:5
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 178:4-181:5
     Visibility: public -/
 def header.SomeIpHeader.impl.with_service
   (self : header.SomeIpHeader) (service_id : Std.U16) :
@@ -1935,7 +2104,7 @@ def header.SomeIpHeader.impl.with_service
   ok { self with service_id }
 
 /-- [up_transport_someip_core::header::{up_transport_someip_core::header::SomeIpHeader}::with_resource]:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 189:4-192:5
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 185:4-188:5
     Visibility: public -/
 def header.SomeIpHeader.impl.with_resource
   (self : header.SomeIpHeader) (resource_id : Std.U16) :
@@ -1944,7 +2113,7 @@ def header.SomeIpHeader.impl.with_resource
   ok { self with method_or_event_id := resource_id }
 
 /-- [up_transport_someip_core::header::{up_transport_someip_core::header::SomeIpHeader}::with_major]:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 196:4-199:5
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 192:4-195:5
     Visibility: public -/
 def header.SomeIpHeader.impl.with_major
   (self : header.SomeIpHeader) (interface_version : Std.U8) :
@@ -1953,7 +2122,7 @@ def header.SomeIpHeader.impl.with_major
   ok { self with interface_version }
 
 /-- [up_transport_someip_core::header::{up_transport_someip_core::header::SomeIpHeader}::with_session]:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 203:4-206:5
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 199:4-202:5
     Visibility: public -/
 def header.SomeIpHeader.impl.with_session
   (self : header.SomeIpHeader) (session : ids.SessionId) :
@@ -1963,7 +2132,7 @@ def header.SomeIpHeader.impl.with_session
   ok { self with session_id := i }
 
 /-- [up_transport_someip_core::header::{up_transport_someip_core::header::SomeIpHeader}::with_client]:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 210:4-213:5
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 206:4-209:5
     Visibility: public -/
 def header.SomeIpHeader.impl.with_client
   (self : header.SomeIpHeader) (client : ids.ClientId) :
@@ -1973,7 +2142,7 @@ def header.SomeIpHeader.impl.with_client
   ok { self with client_id := i }
 
 /-- [up_transport_someip_core::header::{up_transport_someip_core::header::SomeIpHeader}::with_return_code]:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 217:4-220:5
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 213:4-216:5
     Visibility: public -/
 def header.SomeIpHeader.impl.with_return_code
   (self : header.SomeIpHeader) (code : ids.ReturnCode) :
@@ -1983,7 +2152,7 @@ def header.SomeIpHeader.impl.with_return_code
   ok { self with return_code := i }
 
 /-- [up_transport_someip_core::header::{up_transport_someip_core::header::SomeIpHeader}::with_protocol_version]:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 224:4-227:5
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 220:4-223:5
     Visibility: public -/
 def header.SomeIpHeader.impl.with_protocol_version
   (self : header.SomeIpHeader) (protocol_version : Std.U8) :
@@ -1992,7 +2161,7 @@ def header.SomeIpHeader.impl.with_protocol_version
   ok { self with protocol_version }
 
 /-- [up_transport_someip_core::header::{up_transport_someip_core::header::SomeIpHeader}::with_message_type]:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 231:4-234:5
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 227:4-230:5
     Visibility: public -/
 def header.SomeIpHeader.impl.with_message_type
   (self : header.SomeIpHeader) (message_type : Std.U8) :
@@ -2001,7 +2170,7 @@ def header.SomeIpHeader.impl.with_message_type
   ok { self with message_type }
 
 /-- [up_transport_someip_core::header::{up_transport_someip_core::header::SomeIpHeader}::with_length]:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 238:4-241:5
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 234:4-237:5
     Visibility: public -/
 def header.SomeIpHeader.impl.with_length
   (self : header.SomeIpHeader) (length : Std.U32) :
@@ -2010,14 +2179,14 @@ def header.SomeIpHeader.impl.with_length
   ok { self with length }
 
 /-- [up_transport_someip_core::header::{impl core::clone::Clone for up_transport_someip_core::header::SomeIpMessage<'a>}::clone]:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 260:15-260:20
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 256:15-256:20
     Visibility: public -/
 def header.SomeIpMessage.Insts.CoreCloneClone.clone
   (self : header.SomeIpMessage) : Result header.SomeIpMessage := do
   ok self
 
 /-- Trait implementation: [up_transport_someip_core::header::{impl core::clone::Clone for up_transport_someip_core::header::SomeIpMessage<'a>}]
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 260:15-260:20 -/
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 256:15-256:20 -/
 @[reducible]
 def header.SomeIpMessage.Insts.CoreCloneClone : core.clone.Clone
   header.SomeIpMessage := {
@@ -2025,7 +2194,7 @@ def header.SomeIpMessage.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [up_transport_someip_core::header::{impl core::marker::Copy for up_transport_someip_core::header::SomeIpMessage<'a>}]
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 260:9-260:13 -/
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 256:9-256:13 -/
 @[reducible]
 def header.SomeIpMessage.Insts.CoreMarkerCopy : core.marker.Copy
   header.SomeIpMessage := {
@@ -2033,7 +2202,7 @@ def header.SomeIpMessage.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [up_transport_someip_core::header::{up_transport_someip_core::header::SomeIpMessage<'a>}::new]:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 269:4-271:5
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 265:4-267:5
     Visibility: public -/
 def header.SomeIpMessage.impl.new
   (hdr : header.SomeIpHeader) (body : Slice Std.U8) :
@@ -2041,24 +2210,8 @@ def header.SomeIpMessage.impl.new
   := do
   ok { header := hdr, body }
 
-/-- [up_transport_someip_core::header::write_array_byte]:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 310:0-314:1 -/
-def header.write_array_byte
-  (out : Array Std.U8 16#usize) (idx : Std.Usize) (val : Std.U8) :
-  Result (Array Std.U8 16#usize)
-  := do
-  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut out)
-  let (o, get_mut_back) ←
-    core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Std.U8) s
-      idx
-  match o with
-  | none => let s1 := get_mut_back none
-            ok (to_slice_mut_back s1)
-  | some _ => let s1 := get_mut_back (some val)
-              ok (to_slice_mut_back s1)
-
 /-- [up_transport_someip_core::header::write_slice_byte]:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 316:0-320:1 -/
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 308:0-312:1 -/
 def header.write_slice_byte
   (out : Slice Std.U8) (idx : Std.Usize) (val : Std.U8) :
   Result (Slice Std.U8)
@@ -2071,7 +2224,7 @@ def header.write_slice_byte
   | some _ => ok (get_mut_back (some val))
 
 /-- [up_transport_someip_core::header::read_byte_or_zero]:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 322:0-327:1 -/
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 314:0-319:1 -/
 def header.read_byte_or_zero
   (input : Slice Std.U8) (idx : Std.Usize) : Result Std.U8 := do
   let o ←
@@ -2082,84 +2235,59 @@ def header.read_byte_or_zero
   | some val => ok val
 
 /-- [up_transport_someip_core::header::read_be_u16]:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 329:0-333:1 -/
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 321:0-326:1 -/
 def header.read_be_u16
   (input : Slice Std.U8) (offset : Std.Usize) : Result Std.U16 := do
   let i ← header.read_byte_or_zero input offset
-  let hi ← lift (UScalar.cast .U16 i)
   let i1 ← lift (core.num.Usize.wrapping_add offset 1#usize)
   let i2 ← header.read_byte_or_zero input i1
-  let lo ← lift (UScalar.cast .U16 i2)
-  let i3 ← lift (core.num.U16.wrapping_shl hi 8#u32)
-  ok (i3 ||| lo)
+  ok (core.num.U16.from_be_bytes (Array.make 2#usize [ i, i2 ]))
 
 /-- [up_transport_someip_core::header::read_be_u32]:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 335:0-341:1 -/
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 328:0-335:1 -/
 def header.read_be_u32
   (input : Slice Std.U8) (offset : Std.Usize) : Result Std.U32 := do
   let i ← header.read_byte_or_zero input offset
-  let b0 ← lift (UScalar.cast .U32 i)
   let i1 ← lift (core.num.Usize.wrapping_add offset 1#usize)
   let i2 ← header.read_byte_or_zero input i1
-  let b1 ← lift (UScalar.cast .U32 i2)
   let i3 ← lift (core.num.Usize.wrapping_add offset 2#usize)
   let i4 ← header.read_byte_or_zero input i3
-  let b2 ← lift (UScalar.cast .U32 i4)
   let i5 ← lift (core.num.Usize.wrapping_add offset 3#usize)
   let i6 ← header.read_byte_or_zero input i5
-  let b3 ← lift (UScalar.cast .U32 i6)
-  let i7 ← lift (core.num.U32.wrapping_shl b0 24#u32)
-  let i8 ← lift (core.num.U32.wrapping_shl b1 16#u32)
-  let i9 ← lift (i7 ||| i8)
-  let i10 ← lift (core.num.U32.wrapping_shl b2 8#u32)
-  let i11 ← lift (i9 ||| i10)
-  ok (i11 ||| b3)
+  ok (core.num.U32.from_be_bytes (Array.make 4#usize [ i, i2, i4, i6 ]))
 
 /-- [up_transport_someip_core::header::encode_header_into]:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 344:0-361:1
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 338:0-362:1
     Visibility: public -/
 def header.encode_header_into
   (hdr : header.SomeIpHeader) (out : Array Std.U8 16#usize) :
   Result (Array Std.U8 16#usize)
   := do
-  let i ← lift (core.num.U16.wrapping_shr hdr.service_id 8#u32)
-  let i1 ← lift (UScalar.cast .U8 i)
-  let out1 ← header.write_array_byte out 0#usize i1
-  let i2 ← lift (UScalar.cast .U8 hdr.service_id)
-  let out2 ← header.write_array_byte out1 1#usize i2
-  let i3 ← lift (core.num.U16.wrapping_shr hdr.method_or_event_id 8#u32)
-  let i4 ← lift (UScalar.cast .U8 i3)
-  let out3 ← header.write_array_byte out2 2#usize i4
-  let i5 ← lift (UScalar.cast .U8 hdr.method_or_event_id)
-  let out4 ← header.write_array_byte out3 3#usize i5
-  let i6 ← lift (core.num.U32.wrapping_shr hdr.length 24#u32)
-  let i7 ← lift (UScalar.cast .U8 i6)
-  let out5 ← header.write_array_byte out4 4#usize i7
-  let i8 ← lift (core.num.U32.wrapping_shr hdr.length 16#u32)
-  let i9 ← lift (UScalar.cast .U8 i8)
-  let out6 ← header.write_array_byte out5 5#usize i9
-  let i10 ← lift (core.num.U32.wrapping_shr hdr.length 8#u32)
-  let i11 ← lift (UScalar.cast .U8 i10)
-  let out7 ← header.write_array_byte out6 6#usize i11
-  let i12 ← lift (UScalar.cast .U8 hdr.length)
-  let out8 ← header.write_array_byte out7 7#usize i12
-  let i13 ← lift (core.num.U16.wrapping_shr hdr.client_id 8#u32)
-  let i14 ← lift (UScalar.cast .U8 i13)
-  let out9 ← header.write_array_byte out8 8#usize i14
-  let i15 ← lift (UScalar.cast .U8 hdr.client_id)
-  let out10 ← header.write_array_byte out9 9#usize i15
-  let i16 ← lift (core.num.U16.wrapping_shr hdr.session_id 8#u32)
-  let i17 ← lift (UScalar.cast .U8 i16)
-  let out11 ← header.write_array_byte out10 10#usize i17
-  let i18 ← lift (UScalar.cast .U8 hdr.session_id)
-  let out12 ← header.write_array_byte out11 11#usize i18
-  let out13 ← header.write_array_byte out12 12#usize hdr.protocol_version
-  let out14 ← header.write_array_byte out13 13#usize hdr.interface_version
-  let out15 ← header.write_array_byte out14 14#usize hdr.message_type
-  header.write_array_byte out15 15#usize hdr.return_code
+  let a ← lift (core.num.U16.to_be_bytes hdr.service_id)
+  let s0 ← Array.index_usize a 0#usize
+  let s1 ← Array.index_usize a 1#usize
+  let a1 ← lift (core.num.U16.to_be_bytes hdr.method_or_event_id)
+  let r0 ← Array.index_usize a1 0#usize
+  let r1 ← Array.index_usize a1 1#usize
+  let a2 ← lift (core.num.U32.to_be_bytes hdr.length)
+  let l0 ← Array.index_usize a2 0#usize
+  let l1 ← Array.index_usize a2 1#usize
+  let l2 ← Array.index_usize a2 2#usize
+  let l3 ← Array.index_usize a2 3#usize
+  let a3 ← lift (core.num.U16.to_be_bytes hdr.client_id)
+  let c0 ← Array.index_usize a3 0#usize
+  let c1 ← Array.index_usize a3 1#usize
+  let a4 ← lift (core.num.U16.to_be_bytes hdr.session_id)
+  let se0 ← Array.index_usize a4 0#usize
+  let se1 ← Array.index_usize a4 1#usize
+  ok
+    (Array.make 16#usize [
+      s0, s1, r0, r1, l0, l1, l2, l3, c0, c1, se0, se1, hdr.protocol_version,
+      hdr.interface_version, hdr.message_type, hdr.return_code
+      ])
 
 /-- [up_transport_someip_core::header::encode_message_into]: loop body 0:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 424:4-427:5
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 426:4-429:5
     Visibility: public -/
 @[rust_loop_body]
 def header.encode_message_into_loop0.body
@@ -2177,7 +2305,7 @@ def header.encode_message_into_loop0.body
   else ok (done out)
 
 /-- [up_transport_someip_core::header::encode_message_into]: loop 0:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 424:4-427:5
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 426:4-429:5
     Visibility: public -/
 @[rust_loop]
 def header.encode_message_into_loop0
@@ -2191,7 +2319,7 @@ def header.encode_message_into_loop0
     (out, h_idx)
 
 /-- [up_transport_someip_core::header::encode_message_into]: loop body 1:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 430:4-437:5
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 432:4-439:5
     Visibility: public -/
 @[rust_loop_body]
 def header.encode_message_into_loop1.body
@@ -2210,7 +2338,7 @@ def header.encode_message_into_loop1.body
   else ok (done out)
 
 /-- [up_transport_someip_core::header::encode_message_into]: loop 1:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 430:4-437:5
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 432:4-439:5
     Visibility: public -/
 @[rust_loop]
 def header.encode_message_into_loop1
@@ -2223,7 +2351,7 @@ def header.encode_message_into_loop1
     (out, p_idx)
 
 /-- [up_transport_someip_core::header::encode_message_into]:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 397:0-440:1
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 399:0-442:1
     Visibility: public -/
 def header.encode_message_into
   (hdr : header.SomeIpHeader) (payload : Slice Std.U8) (out : Slice Std.U8) :
@@ -2256,8 +2384,57 @@ def header.encode_message_into
           ok (core.result.Result.Ok n, out2)
   | core.result.Result.Err e => ok (core.result.Result.Err e, out)
 
+/-- [up_transport_someip_core::ids::is_wire_valid]:
+    Source: 'crates/up-transport-someip-core/src/ids.rs', lines 71:0-89:1
+    Visibility: public -/
+def ids.is_wire_valid
+  (field : ids.IdentifierField) (value : Std.U16) : Result Bool := do
+  let b ←
+    match field with
+    | ids.IdentifierField.Service => ok false
+    | ids.IdentifierField.InstanceId => ok true
+    | ids.IdentifierField.Major => ok false
+    | ids.IdentifierField.Method => ok false
+    | ids.IdentifierField.Event => ok false
+  let max ← if b
+              then ok 65534#u16
+              else ok 65533#u16
+  let b1 ←
+    match field with
+    | ids.IdentifierField.Service => ok false
+    | ids.IdentifierField.InstanceId => ok false
+    | ids.IdentifierField.Major => ok true
+    | ids.IdentifierField.Method => ok false
+    | ids.IdentifierField.Event => ok false
+  let (min, max1) ← if b1
+                      then ok (0#u16, 254#u16)
+                      else ok (1#u16, max)
+  let b2 ←
+    match field with
+    | ids.IdentifierField.Service => ok false
+    | ids.IdentifierField.InstanceId => ok false
+    | ids.IdentifierField.Major => ok false
+    | ids.IdentifierField.Method => ok true
+    | ids.IdentifierField.Event => ok false
+  let max2 ← if b2
+               then ok 32766#u16
+               else ok max1
+  let b3 ←
+    match field with
+    | ids.IdentifierField.Service => ok false
+    | ids.IdentifierField.InstanceId => ok false
+    | ids.IdentifierField.Major => ok false
+    | ids.IdentifierField.Method => ok false
+    | ids.IdentifierField.Event => ok true
+  let (min1, max3) ← if b3
+                       then ok (32769#u16, 65534#u16)
+                       else ok (min, max2)
+  if value >= min1
+  then ok (value <= max3)
+  else ok false
+
 /-- [up_transport_someip_core::header::decode_message]:
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 448:0-474:1
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 457:0-510:1
     Visibility: public -/
 def header.decode_message
   (input : Slice Std.U8) :
@@ -2288,20 +2465,64 @@ def header.decode_message
       ok (core.result.Result.Err (error.CodecError.InputTooShort i10
         header.SOMEIP_HEADER_LEN))
     | some tail =>
-      let sim ←
-        header.SomeIpMessage.impl.new
-          {
-            service_id := i1,
-            method_or_event_id := i2,
-            length := i3,
-            client_id := i4,
-            session_id := i5,
-            protocol_version := i6,
-            interface_version := i7,
-            message_type := i8,
-            return_code := i9
-          } tail
-      ok (core.result.Result.Ok sim)
+      if i3 < header.SOMEIP_MIN_LENGTH_FIELD
+      then ok (core.result.Result.Err (error.CodecError.InvalidLengthField i3))
+      else
+        let i10 := Slice.len tail
+        let r ← header.checked_wire_length i10
+        match r with
+        | core.result.Result.Ok v =>
+          if i3 != v
+          then
+            ok (core.result.Result.Err (error.CodecError.LengthFieldMismatch i3
+              v))
+          else
+            if i6 != header.SOMEIP_PROTOCOL_VERSION
+            then
+              ok (core.result.Result.Err
+                (error.CodecError.InvalidProtocolVersion i6))
+            else
+              let i11 ← lift (core.convert.num.FromU16U8.from i7)
+              let b ← ids.is_wire_valid ids.IdentifierField.Major i11
+              if b
+              then
+                let o1 ←
+                  header.SomeIpHeader.impl.parsed_message_type
+                    {
+                      service_id := i1,
+                      method_or_event_id := i2,
+                      length := i3,
+                      client_id := i4,
+                      session_id := i5,
+                      protocol_version := i6,
+                      interface_version := i7,
+                      message_type := i8,
+                      return_code := i9
+                    }
+                let b1 := core.option.Option.is_none o1
+                if b1
+                then
+                  ok (core.result.Result.Err
+                    (error.CodecError.InvalidMessageType i8))
+                else
+                  let sim ←
+                    header.SomeIpMessage.impl.new
+                      {
+                        service_id := i1,
+                        method_or_event_id := i2,
+                        length := i3,
+                        client_id := i4,
+                        session_id := i5,
+                        protocol_version := i6,
+                        interface_version := i7,
+                        message_type := i8,
+                        return_code := i9
+                      } tail
+                  ok (core.result.Result.Ok sim)
+              else
+                ok (core.result.Result.Err
+                  (error.CodecError.InvalidInterfaceVersion i7))
+        | core.result.Result.Err e => ok (core.result.Result.Err e)
 
 /-- [up_transport_someip_core::ids::{impl core::clone::Clone for up_transport_someip_core::ids::IdentifierField}::clone]:
     Source: 'crates/up-transport-someip-core/src/ids.rs', lines 9:15-9:20
@@ -2324,6 +2545,42 @@ def ids.IdentifierField.Insts.CoreCloneClone : core.clone.Clone
 def ids.IdentifierField.Insts.CoreMarkerCopy : core.marker.Copy
   ids.IdentifierField := {
   cloneInst := ids.IdentifierField.Insts.CoreCloneClone
+}
+
+/-- [up_transport_someip_core::ids::{impl core::cmp::PartialEq<up_transport_someip_core::ids::IdentifierField> for up_transport_someip_core::ids::IdentifierField}::eq]:
+    Source: 'crates/up-transport-someip-core/src/ids.rs', lines 9:22-9:31
+    Visibility: public -/
+def ids.IdentifierField.Insts.CoreCmpPartialEqIdentifierField.eq
+  (self : ids.IdentifierField) (other : ids.IdentifierField) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [up_transport_someip_core::ids::{impl core::cmp::PartialEq<up_transport_someip_core::ids::IdentifierField> for up_transport_someip_core::ids::IdentifierField}]
+    Source: 'crates/up-transport-someip-core/src/ids.rs', lines 9:22-9:31 -/
+@[reducible]
+def ids.IdentifierField.Insts.CoreCmpPartialEqIdentifierField :
+  core.cmp.PartialEq ids.IdentifierField ids.IdentifierField := {
+  eq := ids.IdentifierField.Insts.CoreCmpPartialEqIdentifierField.eq
+}
+
+/-- Trait implementation: [up_transport_someip_core::ids::{impl core::marker::StructuralPartialEq for up_transport_someip_core::ids::IdentifierField}]
+    Source: 'crates/up-transport-someip-core/src/ids.rs', lines 9:22-9:31 -/
+@[reducible]
+def ids.IdentifierField.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq ids.IdentifierField := {
+}
+
+/-- Trait implementation: [up_transport_someip_core::ids::{impl core::cmp::Eq for up_transport_someip_core::ids::IdentifierField}]
+    Source: 'crates/up-transport-someip-core/src/ids.rs', lines 9:33-9:35 -/
+@[reducible]
+impl_def ids.IdentifierField.Insts.CoreCmpEq : core.cmp.Eq ids.IdentifierField
+  := {
+  partialEqInst := ids.IdentifierField.Insts.CoreCmpPartialEqIdentifierField
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    ids.IdentifierField.Insts.CoreCmpEq
 }
 
 /-- [up_transport_someip_core::ids::{impl core::clone::Clone for up_transport_someip_core::ids::ResourceKind}::clone]:
@@ -2396,55 +2653,6 @@ def ids.is_source_valid
                else ok min1
   if value >= min2
   then ok (value <= max1)
-  else ok false
-
-/-- [up_transport_someip_core::ids::is_wire_valid]:
-    Source: 'crates/up-transport-someip-core/src/ids.rs', lines 71:0-89:1
-    Visibility: public -/
-def ids.is_wire_valid
-  (field : ids.IdentifierField) (value : Std.U16) : Result Bool := do
-  let b ←
-    match field with
-    | ids.IdentifierField.Service => ok false
-    | ids.IdentifierField.InstanceId => ok true
-    | ids.IdentifierField.Major => ok false
-    | ids.IdentifierField.Method => ok false
-    | ids.IdentifierField.Event => ok false
-  let max ← if b
-              then ok 65534#u16
-              else ok 65533#u16
-  let b1 ←
-    match field with
-    | ids.IdentifierField.Service => ok false
-    | ids.IdentifierField.InstanceId => ok false
-    | ids.IdentifierField.Major => ok true
-    | ids.IdentifierField.Method => ok false
-    | ids.IdentifierField.Event => ok false
-  let (min, max1) ← if b1
-                      then ok (0#u16, 254#u16)
-                      else ok (1#u16, max)
-  let b2 ←
-    match field with
-    | ids.IdentifierField.Service => ok false
-    | ids.IdentifierField.InstanceId => ok false
-    | ids.IdentifierField.Major => ok false
-    | ids.IdentifierField.Method => ok true
-    | ids.IdentifierField.Event => ok false
-  let max2 ← if b2
-               then ok 32766#u16
-               else ok max1
-  let b3 ←
-    match field with
-    | ids.IdentifierField.Service => ok false
-    | ids.IdentifierField.InstanceId => ok false
-    | ids.IdentifierField.Major => ok false
-    | ids.IdentifierField.Method => ok false
-    | ids.IdentifierField.Event => ok true
-  let (min1, max3) ← if b3
-                       then ok (32769#u16, 65534#u16)
-                       else ok (min, max2)
-  if value >= min1
-  then ok (value <= max3)
   else ok false
 
 /-- [up_transport_someip_core::ids::{impl core::clone::Clone for up_transport_someip_core::ids::ServiceId}::clone]:
@@ -2559,7 +2767,8 @@ def ids.InterfaceVersion.Insts.CoreMarkerCopy : core.marker.Copy
     Visibility: public -/
 def ids.InterfaceVersion.impl.try_new
   (value : Std.U8) : Result (Option ids.InterfaceVersion) := do
-  let i ← lift (UScalar.cast .U16 value)
+  let i ←
+    lift (core.num.U16.from_be_bytes (Array.make 2#usize [ 0#u8, value ]))
   let b ← ids.is_wire_valid ids.IdentifierField.Major i
   if b
   then ok (some { raw := value })
@@ -2947,7 +3156,7 @@ def mapping.ServiceImage.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [up_transport_someip_core::mapping::{up_transport_someip_core::mapping::ServiceImage}::try_new]:
-    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 49:4-89:5
+    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 49:4-90:5
     Visibility: public -/
 def mapping.ServiceImage.impl.try_new
   (service : ids.ServiceId) («instance» : ids.InstanceId)
@@ -2963,8 +3172,9 @@ def mapping.ServiceImage.impl.try_new
     if b1
     then
       let i2 ← ids.InterfaceVersion.impl.get major
-      let i3 ← lift (UScalar.cast .U16 i2)
-      let b2 ← ids.is_wire_valid ids.IdentifierField.Major i3
+      let major_u16 ←
+        lift (core.num.U16.from_be_bytes (Array.make 2#usize [ 0#u8, i2 ]))
+      let b2 ← ids.is_wire_valid ids.IdentifierField.Major major_u16
       if b2
       then
         let rk ← ids.ResourceId.impl.kind resource
@@ -2972,18 +3182,17 @@ def mapping.ServiceImage.impl.try_new
           match rk with
           | ids.ResourceKind.Method => ok ids.IdentifierField.Method
           | ids.ResourceKind.Event => ok ids.IdentifierField.Event
-        let i4 ← ids.ResourceId.impl.get resource
-        let b3 ← ids.is_wire_valid res_field i4
+        let i3 ← ids.ResourceId.impl.get resource
+        let b3 ← ids.is_wire_valid res_field i3
         if b3
         then
           ok (core.result.Result.Ok { service, «instance», major, resource })
         else
           ok (core.result.Result.Err (error.MappingError.NoWireImage res_field
-            i4))
+            i3))
       else
-        let i4 ← lift (UScalar.cast .U16 i2)
         ok (core.result.Result.Err (error.MappingError.NoWireImage
-          ids.IdentifierField.Major i4))
+          ids.IdentifierField.Major major_u16))
     else
       ok (core.result.Result.Err (error.MappingError.NoWireImage
         ids.IdentifierField.InstanceId i1))
@@ -2992,35 +3201,35 @@ def mapping.ServiceImage.impl.try_new
       ids.IdentifierField.Service i))
 
 /-- [up_transport_someip_core::mapping::{up_transport_someip_core::mapping::ServiceImage}::service]:
-    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 92:4-94:5
+    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 93:4-95:5
     Visibility: public -/
 def mapping.ServiceImage.impl.service
   (self : mapping.ServiceImage) : Result ids.ServiceId := do
   ok self.service
 
 /-- [up_transport_someip_core::mapping::{up_transport_someip_core::mapping::ServiceImage}::instance]:
-    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 98:4-100:5
+    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 99:4-101:5
     Visibility: public -/
 def mapping.ServiceImage.impl.instance
   (self : mapping.ServiceImage) : Result ids.InstanceId := do
   ok self.instance
 
 /-- [up_transport_someip_core::mapping::{up_transport_someip_core::mapping::ServiceImage}::major]:
-    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 103:4-105:5
+    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 104:4-106:5
     Visibility: public -/
 def mapping.ServiceImage.impl.major
   (self : mapping.ServiceImage) : Result ids.InterfaceVersion := do
   ok self.major
 
 /-- [up_transport_someip_core::mapping::{up_transport_someip_core::mapping::ServiceImage}::resource]:
-    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 108:4-110:5
+    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 109:4-111:5
     Visibility: public -/
 def mapping.ServiceImage.impl.resource
   (self : mapping.ServiceImage) : Result ids.ResourceId := do
   ok self.resource
 
 /-- [up_transport_someip_core::mapping::{up_transport_someip_core::mapping::ServiceImage}::route_key]:
-    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 113:4-119:5
+    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 114:4-120:5
     Visibility: public -/
 def mapping.ServiceImage.impl.route_key
   (self : mapping.ServiceImage) : Result mapping.RouteKey := do
@@ -3028,14 +3237,14 @@ def mapping.ServiceImage.impl.route_key
     { service := self.service, major := self.major, resource := self.resource }
 
 /-- [up_transport_someip_core::mapping::{impl core::clone::Clone for up_transport_someip_core::mapping::RouteKey}::clone]:
-    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 127:15-127:20
+    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 128:15-128:20
     Visibility: public -/
 def mapping.RouteKey.Insts.CoreCloneClone.clone
   (self : mapping.RouteKey) : Result mapping.RouteKey := do
   ok self
 
 /-- Trait implementation: [up_transport_someip_core::mapping::{impl core::clone::Clone for up_transport_someip_core::mapping::RouteKey}]
-    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 127:15-127:20 -/
+    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 128:15-128:20 -/
 @[reducible]
 def mapping.RouteKey.Insts.CoreCloneClone : core.clone.Clone mapping.RouteKey
   := {
@@ -3043,7 +3252,7 @@ def mapping.RouteKey.Insts.CoreCloneClone : core.clone.Clone mapping.RouteKey
 }
 
 /-- Trait implementation: [up_transport_someip_core::mapping::{impl core::marker::Copy for up_transport_someip_core::mapping::RouteKey}]
-    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 127:9-127:13 -/
+    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 128:9-128:13 -/
 @[reducible]
 def mapping.RouteKey.Insts.CoreMarkerCopy : core.marker.Copy mapping.RouteKey
   := {
@@ -3051,7 +3260,7 @@ def mapping.RouteKey.Insts.CoreMarkerCopy : core.marker.Copy mapping.RouteKey
 }
 
 /-- [up_transport_someip_core::mapping::{up_transport_someip_core::mapping::RouteKey}::method]:
-    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 142:4-175:5
+    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 143:4-176:5
     Visibility: public -/
 def mapping.RouteKey.impl.method
   (service : Std.U16) (major : Std.U8) (method_id : Std.U16) :
@@ -3066,7 +3275,8 @@ def mapping.RouteKey.impl.method
     let o1 ← ids.InterfaceVersion.impl.try_new major
     match o1 with
     | none =>
-      let i ← lift (UScalar.cast .U16 major)
+      let i ←
+        lift (core.num.U16.from_be_bytes (Array.make 2#usize [ 0#u8, major ]))
       ok (core.result.Result.Err (error.MappingError.NoWireImage
         ids.IdentifierField.Major i))
     | some val1 =>
@@ -3080,7 +3290,7 @@ def mapping.RouteKey.impl.method
           { service := val, major := val1, resource := val2 })
 
 /-- [up_transport_someip_core::mapping::{up_transport_someip_core::mapping::RouteKey}::event]:
-    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 183:4-216:5
+    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 184:4-217:5
     Visibility: public -/
 def mapping.RouteKey.impl.event
   (service : Std.U16) (major : Std.U8) (event_id : Std.U16) :
@@ -3095,7 +3305,8 @@ def mapping.RouteKey.impl.event
     let o1 ← ids.InterfaceVersion.impl.try_new major
     match o1 with
     | none =>
-      let i ← lift (UScalar.cast .U16 major)
+      let i ←
+        lift (core.num.U16.from_be_bytes (Array.make 2#usize [ 0#u8, major ]))
       ok (core.result.Result.Err (error.MappingError.NoWireImage
         ids.IdentifierField.Major i))
     | some val1 =>
@@ -3109,7 +3320,7 @@ def mapping.RouteKey.impl.event
           { service := val, major := val1, resource := val2 })
 
 /-- [up_transport_someip_core::mapping::{up_transport_someip_core::mapping::RouteKey}::try_from_parts]:
-    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 225:4-257:5
+    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 226:4-259:5
     Visibility: public -/
 def mapping.RouteKey.impl.try_from_parts
   (service : ids.ServiceId) (major : ids.InterfaceVersion)
@@ -3121,8 +3332,9 @@ def mapping.RouteKey.impl.try_from_parts
   if b
   then
     let i1 ← ids.InterfaceVersion.impl.get major
-    let i2 ← lift (UScalar.cast .U16 i1)
-    let b1 ← ids.is_wire_valid ids.IdentifierField.Major i2
+    let major_u16 ←
+      lift (core.num.U16.from_be_bytes (Array.make 2#usize [ 0#u8, i1 ]))
+    let b1 ← ids.is_wire_valid ids.IdentifierField.Major major_u16
     if b1
     then
       let rk ← ids.ResourceId.impl.kind resource
@@ -3130,23 +3342,22 @@ def mapping.RouteKey.impl.try_from_parts
         match rk with
         | ids.ResourceKind.Method => ok ids.IdentifierField.Method
         | ids.ResourceKind.Event => ok ids.IdentifierField.Event
-      let i3 ← ids.ResourceId.impl.get resource
-      let b2 ← ids.is_wire_valid res_field i3
+      let i2 ← ids.ResourceId.impl.get resource
+      let b2 ← ids.is_wire_valid res_field i2
       if b2
       then ok (core.result.Result.Ok { service, major, resource })
       else
         ok (core.result.Result.Err (error.MappingError.NoWireImage res_field
-          i3))
+          i2))
     else
-      let i3 ← lift (UScalar.cast .U16 i1)
       ok (core.result.Result.Err (error.MappingError.NoWireImage
-        ids.IdentifierField.Major i3))
+        ids.IdentifierField.Major major_u16))
   else
     ok (core.result.Result.Err (error.MappingError.NoWireImage
       ids.IdentifierField.Service i))
 
 /-- [up_transport_someip_core::table::{up_transport_someip_core::table::IdentifierTable<N>}::rows]:
-    Source: 'crates/up-transport-someip-core/src/table.rs', lines 432:4-437:5
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 417:4-422:5
     Visibility: public -/
 def table.IdentifierTable.impl.rows
   {N : Std.Usize} (self : table.IdentifierTable N) :
@@ -3180,11 +3391,11 @@ def table.read_row_or_zero
   | none => ok table.IdentifierRow.impl.ZERO
   | some row => ok row
 
-/-- [up_transport_someip_core::table::{up_transport_someip_core::table::IdentifierTable<N>}::from_wire]: loop body 0:
-    Source: 'crates/up-transport-someip-core/src/table.rs', lines 403:8-411:5
+/-- [up_transport_someip_core::table::{up_transport_someip_core::table::IdentifierTable<N>}::to_source]: loop body 0:
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 388:8-396:5
     Visibility: public -/
 @[rust_loop_body]
-def table.IdentifierTable.impl.from_wire_loop.body
+def table.IdentifierTable.impl.to_source_loop.body
   (wire : Std.U16) (active : Slice table.IdentifierRow) (idx : Std.Usize) :
   Result (ControlFlow Std.Usize (Option Std.U16))
   := do
@@ -3199,31 +3410,31 @@ def table.IdentifierTable.impl.from_wire_loop.body
       ok (cont idx1)
   else ok (done none)
 
-/-- [up_transport_someip_core::table::{up_transport_someip_core::table::IdentifierTable<N>}::from_wire]: loop 0:
-    Source: 'crates/up-transport-someip-core/src/table.rs', lines 403:8-411:5
+/-- [up_transport_someip_core::table::{up_transport_someip_core::table::IdentifierTable<N>}::to_source]: loop 0:
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 388:8-396:5
     Visibility: public -/
 @[rust_loop]
-def table.IdentifierTable.impl.from_wire_loop
+def table.IdentifierTable.impl.to_source_loop
   (wire : Std.U16) (active : Slice table.IdentifierRow) (idx : Std.Usize) :
   Result (Option Std.U16)
   := do
   loop
-    (fun idx1 => table.IdentifierTable.impl.from_wire_loop.body wire active
+    (fun idx1 => table.IdentifierTable.impl.to_source_loop.body wire active
       idx1)
     idx
 
-/-- [up_transport_someip_core::table::{up_transport_someip_core::table::IdentifierTable<N>}::from_wire]:
-    Source: 'crates/up-transport-someip-core/src/table.rs', lines 400:4-411:5
+/-- [up_transport_someip_core::table::{up_transport_someip_core::table::IdentifierTable<N>}::to_source]:
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 385:4-396:5
     Visibility: public -/
-def table.IdentifierTable.impl.from_wire
+def table.IdentifierTable.impl.to_source
   {N : Std.Usize} (self : table.IdentifierTable N) (wire : Std.U16) :
   Result (Option Std.U16)
   := do
   let active ← table.IdentifierTable.impl.rows self
-  table.IdentifierTable.impl.from_wire_loop wire active 0#usize
+  table.IdentifierTable.impl.to_source_loop wire active 0#usize
 
 /-- [up_transport_someip_core::table::{up_transport_someip_core::table::IdentifierTable<N>}::to_wire]: loop body 0:
-    Source: 'crates/up-transport-someip-core/src/table.rs', lines 386:8-394:5
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 373:8-381:5
     Visibility: public -/
 @[rust_loop_body]
 def table.IdentifierTable.impl.to_wire_loop.body
@@ -3242,7 +3453,7 @@ def table.IdentifierTable.impl.to_wire_loop.body
   else ok (done none)
 
 /-- [up_transport_someip_core::table::{up_transport_someip_core::table::IdentifierTable<N>}::to_wire]: loop 0:
-    Source: 'crates/up-transport-someip-core/src/table.rs', lines 386:8-394:5
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 373:8-381:5
     Visibility: public -/
 @[rust_loop]
 def table.IdentifierTable.impl.to_wire_loop
@@ -3255,7 +3466,7 @@ def table.IdentifierTable.impl.to_wire_loop
     idx
 
 /-- [up_transport_someip_core::table::{up_transport_someip_core::table::IdentifierTable<N>}::to_wire]:
-    Source: 'crates/up-transport-someip-core/src/table.rs', lines 383:4-394:5
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 370:4-381:5
     Visibility: public -/
 def table.IdentifierTable.impl.to_wire
   {N : Std.Usize} (self : table.IdentifierTable N) (source : Std.U16) :
@@ -3293,7 +3504,7 @@ def table.IdentifierRow.impl.new
   ok { source, wire }
 
 /-- [up_transport_someip_core::table::{up_transport_someip_core::table::IdentifierTable<N>}::with_direct]:
-    Source: 'crates/up-transport-someip-core/src/table.rs', lines 335:4-379:5
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 322:4-366:5
     Visibility: public -/
 def table.IdentifierTable.impl.with_direct
   {N : Std.Usize} (self : table.IdentifierTable N) (value : Std.U16) :
@@ -3310,7 +3521,7 @@ def table.IdentifierTable.impl.with_direct
       let b2 ← ids.is_wire_valid self.field value
       if b2
       then
-        let o1 ← table.IdentifierTable.impl.from_wire self value
+        let o1 ← table.IdentifierTable.impl.to_source self value
         match o1 with
         | none =>
           let o2 ← lift (Usize.checked_add self.len 1#usize)
@@ -3343,7 +3554,7 @@ def table.IdentifierTable.impl.with_direct
         { first := ir, second := none } 1#u128))
 
 /-- [up_transport_someip_core::mapping::deploy_slot]:
-    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 275:0-286:1 -/
+    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 277:0-288:1 -/
 def mapping.deploy_slot
   {N : Std.Usize} (slot : Option (table.IdentifierTable N)) (value : Std.U16) :
   Result (core.result.Result (Option (table.IdentifierTable N))
@@ -3360,7 +3571,7 @@ def mapping.deploy_slot
       ok (core.result.Result.Err (error.MappingError.TableDeployment err))
 
 /-- [up_transport_someip_core::mapping::{up_transport_someip_core::mapping::UriMapping<N>}::identity]:
-    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 319:4-327:5
+    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 321:4-329:5
     Visibility: public -/
 def mapping.UriMapping.impl.identity
   (N : Std.Usize) : Result (mapping.UriMapping N) := do
@@ -3374,7 +3585,7 @@ def mapping.UriMapping.impl.identity
     }
 
 /-- [up_transport_someip_core::table::{up_transport_someip_core::table::IdentifierTable<N>}::field]:
-    Source: 'crates/up-transport-someip-core/src/table.rs', lines 426:4-428:5
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 411:4-413:5
     Visibility: public -/
 def table.IdentifierTable.impl.field
   {N : Std.Usize} (self : table.IdentifierTable N) :
@@ -3383,7 +3594,7 @@ def table.IdentifierTable.impl.field
   ok self.field
 
 /-- [up_transport_someip_core::mapping::{up_transport_someip_core::mapping::UriMapping<N>}::with_table]:
-    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 336:4-371:5
+    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 338:4-373:5
     Visibility: public -/
 def mapping.UriMapping.impl.with_table
   {N : Std.Usize} (self : mapping.UriMapping N) (tbl : table.IdentifierTable N)
@@ -3429,7 +3640,7 @@ def mapping.UriMapping.impl.with_table
     else ok (core.result.Result.Ok { self with event := (some tbl) })
 
 /-- [up_transport_someip_core::mapping::{up_transport_someip_core::mapping::UriMapping<N>}::deploy_for_uri]:
-    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 389:4-443:5
+    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 391:4-445:5
     Visibility: public -/
 def mapping.UriMapping.impl.deploy_for_uri
   {N : Std.Usize} (self : mapping.UriMapping N) (uri : up_core.uri.UUri) :
@@ -3454,7 +3665,7 @@ def mapping.UriMapping.impl.deploy_for_uri
           match r1 with
           | core.result.Result.Ok slot1 =>
             let i2 ← up_core.uri.UUri.impl.uentity_major_version uri
-            let i3 ← lift (UScalar.cast .U16 i2)
+            let i3 ← lift (core.convert.num.FromU16U8.from i2)
             let r2 ← mapping.deploy_slot self.major i3
             match r2 with
             | core.result.Result.Ok slot2 =>
@@ -3487,7 +3698,7 @@ def mapping.UriMapping.impl.deploy_for_uri
             match r1 with
             | core.result.Result.Ok slot1 =>
               let i2 ← up_core.uri.UUri.impl.uentity_major_version uri
-              let i3 ← lift (UScalar.cast .U16 i2)
+              let i3 ← lift (core.convert.num.FromU16U8.from i2)
               let r2 ← mapping.deploy_slot self.major i3
               match r2 with
               | core.result.Result.Ok slot2 =>
@@ -3514,7 +3725,7 @@ def mapping.UriMapping.impl.deploy_for_uri
   else ok (core.result.Result.Err error.MappingError.NonConcreteUri)
 
 /-- [up_transport_someip_core::mapping::{up_transport_someip_core::mapping::UriMapping<N>}::table]:
-    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 447:4-465:5
+    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 449:4-467:5
     Visibility: public -/
 def mapping.UriMapping.impl.table
   {N : Std.Usize} (self : mapping.UriMapping N) (field : ids.IdentifierField) :
@@ -3565,7 +3776,7 @@ def mapping.UriMapping.impl.table
   | some _ => ok slot3
 
 /-- [up_transport_someip_core::mapping::{up_transport_someip_core::mapping::UriMapping<N>}::map_to_wire]:
-    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 468:4-482:5 -/
+    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 470:4-484:5 -/
 def mapping.UriMapping.impl.map_to_wire
   {N : Std.Usize} (self : mapping.UriMapping N) (field : ids.IdentifierField)
   (value : Std.U16) :
@@ -3587,9 +3798,9 @@ def mapping.UriMapping.impl.map_to_wire
         value))
     | some wire => ok (core.result.Result.Ok wire)
 
-/-- [up_transport_someip_core::mapping::{up_transport_someip_core::mapping::UriMapping<N>}::map_from_wire]:
-    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 485:4-499:5 -/
-def mapping.UriMapping.impl.map_from_wire
+/-- [up_transport_someip_core::mapping::{up_transport_someip_core::mapping::UriMapping<N>}::map_to_source]:
+    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 487:4-501:5 -/
+def mapping.UriMapping.impl.map_to_source
   {N : Std.Usize} (self : mapping.UriMapping N) (field : ids.IdentifierField)
   (value : Std.U16) :
   Result (core.result.Result Std.U16 error.MappingError)
@@ -3603,14 +3814,14 @@ def mapping.UriMapping.impl.map_from_wire
     else
       ok (core.result.Result.Err (error.MappingError.NoWireImage field value))
   | some tbl =>
-    let o1 ← table.IdentifierTable.impl.from_wire tbl value
+    let o1 ← table.IdentifierTable.impl.to_source tbl value
     match o1 with
     | none =>
       ok (core.result.Result.Err (error.MappingError.UnmappedWire field value))
     | some source => ok (core.result.Result.Ok source)
 
 /-- [up_transport_someip_core::mapping::{up_transport_someip_core::mapping::UriMapping<N>}::to_image]:
-    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 514:4-606:5
+    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 516:4-611:5
     Visibility: public -/
 def mapping.UriMapping.impl.to_image
   {N : Std.Usize} (self : mapping.UriMapping N) (uri : up_core.uri.UUri) :
@@ -3639,7 +3850,7 @@ def mapping.UriMapping.impl.to_image
           match r1 with
           | core.result.Result.Ok v1 =>
             let i2 ← up_core.uri.UUri.impl.uentity_major_version uri
-            let i3 ← lift (UScalar.cast .U16 i2)
+            let i3 ← lift (core.convert.num.FromU16U8.from i2)
             let r2 ←
               mapping.UriMapping.impl.map_to_wire self
                 ids.IdentifierField.Major i3
@@ -3662,34 +3873,42 @@ def mapping.UriMapping.impl.to_image
                     ok (core.result.Result.Err (error.MappingError.NoWireImage
                       ids.IdentifierField.InstanceId v1))
                   | some v5 =>
-                    if v2 > 254#u16
+                    let a ← lift (core.num.U16.to_be_bytes v2)
+                    let maj_hi ← Array.index_usize a 0#usize
+                    let maj_lo ← Array.index_usize a 1#usize
+                    if maj_hi != 0#u8
                     then
                       ok (core.result.Result.Err
                         (error.MappingError.NoWireImage
                         ids.IdentifierField.Major v2))
                     else
-                      let i4 ← lift (UScalar.cast .U8 v2)
-                      let o2 ← ids.InterfaceVersion.impl.try_new i4
-                      match o2 with
-                      | none =>
+                      if maj_lo > 254#u8
+                      then
                         ok (core.result.Result.Err
                           (error.MappingError.NoWireImage
                           ids.IdentifierField.Major v2))
-                      | some v6 =>
-                        let o3 ← ids.ResourceId.impl.try_new_method_wire v3
-                        match o3 with
+                      else
+                        let o2 ← ids.InterfaceVersion.impl.try_new maj_lo
+                        match o2 with
                         | none =>
                           ok (core.result.Result.Err
                             (error.MappingError.NoWireImage
-                            ids.IdentifierField.Method v3))
-                        | some v7 =>
-                          ok (core.result.Result.Ok
-                            {
-                              service := v4,
-                              «instance» := v5,
-                              major := v6,
-                              resource := v7
-                            })
+                            ids.IdentifierField.Major v2))
+                        | some v6 =>
+                          let o3 ← ids.ResourceId.impl.try_new_method_wire v3
+                          match o3 with
+                          | none =>
+                            ok (core.result.Result.Err
+                              (error.MappingError.NoWireImage
+                              ids.IdentifierField.Method v3))
+                          | some v7 =>
+                            ok (core.result.Result.Ok
+                              {
+                                service := v4,
+                                «instance» := v5,
+                                major := v6,
+                                resource := v7
+                              })
               | core.result.Result.Err e => ok (core.result.Result.Err e)
             | core.result.Result.Err e => ok (core.result.Result.Err e)
           | core.result.Result.Err e => ok (core.result.Result.Err e)
@@ -3711,7 +3930,7 @@ def mapping.UriMapping.impl.to_image
             match r1 with
             | core.result.Result.Ok v1 =>
               let i2 ← up_core.uri.UUri.impl.uentity_major_version uri
-              let i3 ← lift (UScalar.cast .U16 i2)
+              let i3 ← lift (core.convert.num.FromU16U8.from i2)
               let r2 ←
                 mapping.UriMapping.impl.map_to_wire self
                   ids.IdentifierField.Major i3
@@ -3735,34 +3954,43 @@ def mapping.UriMapping.impl.to_image
                         (error.MappingError.NoWireImage
                         ids.IdentifierField.InstanceId v1))
                     | some v5 =>
-                      if v2 > 254#u16
+                      let a ← lift (core.num.U16.to_be_bytes v2)
+                      let maj_hi ← Array.index_usize a 0#usize
+                      let maj_lo ← Array.index_usize a 1#usize
+                      if maj_hi != 0#u8
                       then
                         ok (core.result.Result.Err
                           (error.MappingError.NoWireImage
                           ids.IdentifierField.Major v2))
                       else
-                        let i4 ← lift (UScalar.cast .U8 v2)
-                        let o2 ← ids.InterfaceVersion.impl.try_new i4
-                        match o2 with
-                        | none =>
+                        if maj_lo > 254#u8
+                        then
                           ok (core.result.Result.Err
                             (error.MappingError.NoWireImage
                             ids.IdentifierField.Major v2))
-                        | some v6 =>
-                          let o3 ← ids.ResourceId.impl.try_new_event_wire v3
-                          match o3 with
+                        else
+                          let o2 ← ids.InterfaceVersion.impl.try_new maj_lo
+                          match o2 with
                           | none =>
                             ok (core.result.Result.Err
                               (error.MappingError.NoWireImage
-                              ids.IdentifierField.Event v3))
-                          | some v7 =>
-                            ok (core.result.Result.Ok
-                              {
-                                service := v4,
-                                «instance» := v5,
-                                major := v6,
-                                resource := v7
-                              })
+                              ids.IdentifierField.Major v2))
+                          | some v6 =>
+                            let o3 ←
+                              ids.ResourceId.impl.try_new_event_wire v3
+                            match o3 with
+                            | none =>
+                              ok (core.result.Result.Err
+                                (error.MappingError.NoWireImage
+                                ids.IdentifierField.Event v3))
+                            | some v7 =>
+                              ok (core.result.Result.Ok
+                                {
+                                  service := v4,
+                                  «instance» := v5,
+                                  major := v6,
+                                  resource := v7
+                                })
                 | core.result.Result.Err e => ok (core.result.Result.Err e)
               | core.result.Result.Err e => ok (core.result.Result.Err e)
             | core.result.Result.Err e => ok (core.result.Result.Err e)
@@ -3774,7 +4002,7 @@ def mapping.UriMapping.impl.to_image
   else ok (core.result.Result.Err error.MappingError.NonConcreteUri)
 
 /-- [up_transport_someip_core::mapping::{up_transport_someip_core::mapping::UriMapping<N>}::to_uri]:
-    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 625:4-676:5
+    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 630:4-683:5
     Visibility: public -/
 def mapping.UriMapping.impl.to_uri
   {N : Std.Usize} (self : mapping.UriMapping N) (image : mapping.ServiceImage)
@@ -3797,47 +4025,55 @@ def mapping.UriMapping.impl.to_uri
           let si ← mapping.ServiceImage.impl.service image
           let i ← ids.ServiceId.impl.get si
           let r ←
-            mapping.UriMapping.impl.map_from_wire self
+            mapping.UriMapping.impl.map_to_source self
               ids.IdentifierField.Service i
           match r with
           | core.result.Result.Ok v =>
             let ii ← mapping.ServiceImage.impl.instance image
             let i1 ← ids.InstanceId.impl.get ii
             let r1 ←
-              mapping.UriMapping.impl.map_from_wire self
+              mapping.UriMapping.impl.map_to_source self
                 ids.IdentifierField.InstanceId i1
             match r1 with
             | core.result.Result.Ok v1 =>
               let iv ← mapping.ServiceImage.impl.major image
               let i2 ← ids.InterfaceVersion.impl.get iv
-              let i3 ← lift (UScalar.cast .U16 i2)
+              let i3 ← lift (core.convert.num.FromU16U8.from i2)
               let r2 ←
-                mapping.UriMapping.impl.map_from_wire self
+                mapping.UriMapping.impl.map_to_source self
                   ids.IdentifierField.Major i3
               match r2 with
               | core.result.Result.Ok v2 =>
                 let r3 ←
-                  mapping.UriMapping.impl.map_from_wire self
+                  mapping.UriMapping.impl.map_to_source self
                     ids.IdentifierField.Method raw_res
                 match r3 with
                 | core.result.Result.Ok v3 =>
-                  if v2 > 254#u16
+                  let a ← lift (core.num.U16.to_be_bytes v2)
+                  let maj_hi ← Array.index_usize a 0#usize
+                  let maj_lo ← Array.index_usize a 1#usize
+                  if maj_hi != 0#u8
                   then
                     ok (core.result.Result.Err (error.MappingError.NoWireImage
                       ids.IdentifierField.Major v2))
                   else
-                    let an ←
-                      up_core.uri.AuthorityName.Insts.CoreCloneClone.clone
-                        authority
-                    let ei ← up_core.uri.EntityId.impl.from_parts v v1
-                    let i4 ← lift (UScalar.cast .U8 v2)
-                    let r4 ← up_core.uri.UUri.impl.new an ei i4 v3
-                    match r4 with
-                    | core.result.Result.Ok uri =>
-                      ok (core.result.Result.Ok uri)
-                    | core.result.Result.Err err =>
+                    if maj_lo > 254#u8
+                    then
                       ok (core.result.Result.Err
-                        (error.MappingError.UriConstruction err))
+                        (error.MappingError.NoWireImage
+                        ids.IdentifierField.Major v2))
+                    else
+                      let an ←
+                        up_core.uri.AuthorityName.Insts.CoreCloneClone.clone
+                          authority
+                      let ei ← up_core.uri.EntityId.impl.from_parts v v1
+                      let r4 ← up_core.uri.UUri.impl.new an ei maj_lo v3
+                      match r4 with
+                      | core.result.Result.Ok uri =>
+                        ok (core.result.Result.Ok uri)
+                      | core.result.Result.Err err =>
+                        ok (core.result.Result.Err
+                          (error.MappingError.UriConstruction err))
                 | core.result.Result.Err e => ok (core.result.Result.Err e)
               | core.result.Result.Err e => ok (core.result.Result.Err e)
             | core.result.Result.Err e => ok (core.result.Result.Err e)
@@ -3850,48 +4086,56 @@ def mapping.UriMapping.impl.to_uri
               let si ← mapping.ServiceImage.impl.service image
               let i ← ids.ServiceId.impl.get si
               let r ←
-                mapping.UriMapping.impl.map_from_wire self
+                mapping.UriMapping.impl.map_to_source self
                   ids.IdentifierField.Service i
               match r with
               | core.result.Result.Ok v =>
                 let ii ← mapping.ServiceImage.impl.instance image
                 let i1 ← ids.InstanceId.impl.get ii
                 let r1 ←
-                  mapping.UriMapping.impl.map_from_wire self
+                  mapping.UriMapping.impl.map_to_source self
                     ids.IdentifierField.InstanceId i1
                 match r1 with
                 | core.result.Result.Ok v1 =>
                   let iv ← mapping.ServiceImage.impl.major image
                   let i2 ← ids.InterfaceVersion.impl.get iv
-                  let i3 ← lift (UScalar.cast .U16 i2)
+                  let i3 ← lift (core.convert.num.FromU16U8.from i2)
                   let r2 ←
-                    mapping.UriMapping.impl.map_from_wire self
+                    mapping.UriMapping.impl.map_to_source self
                       ids.IdentifierField.Major i3
                   match r2 with
                   | core.result.Result.Ok v2 =>
                     let r3 ←
-                      mapping.UriMapping.impl.map_from_wire self
+                      mapping.UriMapping.impl.map_to_source self
                         ids.IdentifierField.Event raw_res
                     match r3 with
                     | core.result.Result.Ok v3 =>
-                      if v2 > 254#u16
+                      let a ← lift (core.num.U16.to_be_bytes v2)
+                      let maj_hi ← Array.index_usize a 0#usize
+                      let maj_lo ← Array.index_usize a 1#usize
+                      if maj_hi != 0#u8
                       then
                         ok (core.result.Result.Err
                           (error.MappingError.NoWireImage
                           ids.IdentifierField.Major v2))
                       else
-                        let an ←
-                          up_core.uri.AuthorityName.Insts.CoreCloneClone.clone
-                            authority
-                        let ei ← up_core.uri.EntityId.impl.from_parts v v1
-                        let i4 ← lift (UScalar.cast .U8 v2)
-                        let r4 ← up_core.uri.UUri.impl.new an ei i4 v3
-                        match r4 with
-                        | core.result.Result.Ok uri =>
-                          ok (core.result.Result.Ok uri)
-                        | core.result.Result.Err err =>
+                        if maj_lo > 254#u8
+                        then
                           ok (core.result.Result.Err
-                            (error.MappingError.UriConstruction err))
+                            (error.MappingError.NoWireImage
+                            ids.IdentifierField.Major v2))
+                        else
+                          let an ←
+                            up_core.uri.AuthorityName.Insts.CoreCloneClone.clone
+                              authority
+                          let ei ← up_core.uri.EntityId.impl.from_parts v v1
+                          let r4 ← up_core.uri.UUri.impl.new an ei maj_lo v3
+                          match r4 with
+                          | core.result.Result.Ok uri =>
+                            ok (core.result.Result.Ok uri)
+                          | core.result.Result.Err err =>
+                            ok (core.result.Result.Err
+                              (error.MappingError.UriConstruction err))
                     | core.result.Result.Err e => ok (core.result.Result.Err e)
                   | core.result.Result.Err e => ok (core.result.Result.Err e)
                 | core.result.Result.Err e => ok (core.result.Result.Err e)
@@ -3910,48 +4154,56 @@ def mapping.UriMapping.impl.to_uri
             let si ← mapping.ServiceImage.impl.service image
             let i ← ids.ServiceId.impl.get si
             let r ←
-              mapping.UriMapping.impl.map_from_wire self
+              mapping.UriMapping.impl.map_to_source self
                 ids.IdentifierField.Service i
             match r with
             | core.result.Result.Ok v =>
               let ii ← mapping.ServiceImage.impl.instance image
               let i1 ← ids.InstanceId.impl.get ii
               let r1 ←
-                mapping.UriMapping.impl.map_from_wire self
+                mapping.UriMapping.impl.map_to_source self
                   ids.IdentifierField.InstanceId i1
               match r1 with
               | core.result.Result.Ok v1 =>
                 let iv ← mapping.ServiceImage.impl.major image
                 let i2 ← ids.InterfaceVersion.impl.get iv
-                let i3 ← lift (UScalar.cast .U16 i2)
+                let i3 ← lift (core.convert.num.FromU16U8.from i2)
                 let r2 ←
-                  mapping.UriMapping.impl.map_from_wire self
+                  mapping.UriMapping.impl.map_to_source self
                     ids.IdentifierField.Major i3
                 match r2 with
                 | core.result.Result.Ok v2 =>
                   let r3 ←
-                    mapping.UriMapping.impl.map_from_wire self
+                    mapping.UriMapping.impl.map_to_source self
                       ids.IdentifierField.Event raw_res
                   match r3 with
                   | core.result.Result.Ok v3 =>
-                    if v2 > 254#u16
+                    let a ← lift (core.num.U16.to_be_bytes v2)
+                    let maj_hi ← Array.index_usize a 0#usize
+                    let maj_lo ← Array.index_usize a 1#usize
+                    if maj_hi != 0#u8
                     then
                       ok (core.result.Result.Err
                         (error.MappingError.NoWireImage
                         ids.IdentifierField.Major v2))
                     else
-                      let an ←
-                        up_core.uri.AuthorityName.Insts.CoreCloneClone.clone
-                          authority
-                      let ei ← up_core.uri.EntityId.impl.from_parts v v1
-                      let i4 ← lift (UScalar.cast .U8 v2)
-                      let r4 ← up_core.uri.UUri.impl.new an ei i4 v3
-                      match r4 with
-                      | core.result.Result.Ok uri =>
-                        ok (core.result.Result.Ok uri)
-                      | core.result.Result.Err err =>
+                      if maj_lo > 254#u8
+                      then
                         ok (core.result.Result.Err
-                          (error.MappingError.UriConstruction err))
+                          (error.MappingError.NoWireImage
+                          ids.IdentifierField.Major v2))
+                      else
+                        let an ←
+                          up_core.uri.AuthorityName.Insts.CoreCloneClone.clone
+                            authority
+                        let ei ← up_core.uri.EntityId.impl.from_parts v v1
+                        let r4 ← up_core.uri.UUri.impl.new an ei maj_lo v3
+                        match r4 with
+                        | core.result.Result.Ok uri =>
+                          ok (core.result.Result.Ok uri)
+                        | core.result.Result.Err err =>
+                          ok (core.result.Result.Err
+                            (error.MappingError.UriConstruction err))
                   | core.result.Result.Err e => ok (core.result.Result.Err e)
                 | core.result.Result.Err e => ok (core.result.Result.Err e)
               | core.result.Result.Err e => ok (core.result.Result.Err e)
@@ -3985,6 +4237,48 @@ def table.IdentifierRow.Insts.CoreCloneClone : core.clone.Clone
 def table.IdentifierRow.Insts.CoreMarkerCopy : core.marker.Copy
   table.IdentifierRow := {
   cloneInst := table.IdentifierRow.Insts.CoreCloneClone
+}
+
+/-- [up_transport_someip_core::table::{impl core::cmp::PartialEq<up_transport_someip_core::table::IdentifierRow> for up_transport_someip_core::table::IdentifierRow}::eq]:
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 13:22-13:31
+    Visibility: public -/
+def table.IdentifierRow.Insts.CoreCmpPartialEqIdentifierRow.eq
+  (self : table.IdentifierRow) (other : table.IdentifierRow) :
+  Result Bool
+  := do
+  if self.source = other.source
+  then ok (self.wire = other.wire)
+  else ok false
+
+/-- Trait implementation: [up_transport_someip_core::table::{impl core::cmp::PartialEq<up_transport_someip_core::table::IdentifierRow> for up_transport_someip_core::table::IdentifierRow}]
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 13:22-13:31 -/
+@[reducible]
+def table.IdentifierRow.Insts.CoreCmpPartialEqIdentifierRow :
+  core.cmp.PartialEq table.IdentifierRow table.IdentifierRow := {
+  eq := table.IdentifierRow.Insts.CoreCmpPartialEqIdentifierRow.eq
+}
+
+/-- Trait implementation: [up_transport_someip_core::table::{impl core::marker::StructuralPartialEq for up_transport_someip_core::table::IdentifierRow}]
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 13:22-13:31 -/
+@[reducible]
+def table.IdentifierRow.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq table.IdentifierRow := {
+}
+
+/-- [up_transport_someip_core::table::{impl core::cmp::Eq for up_transport_someip_core::table::IdentifierRow}::assert_fields_are_eq]:
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 13:33-13:35
+    Visibility: public -/
+def table.IdentifierRow.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : table.IdentifierRow) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [up_transport_someip_core::table::{impl core::cmp::Eq for up_transport_someip_core::table::IdentifierRow}]
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 13:33-13:35 -/
+@[reducible]
+def table.IdentifierRow.Insts.CoreCmpEq : core.cmp.Eq table.IdentifierRow := {
+  partialEqInst := table.IdentifierRow.Insts.CoreCmpPartialEqIdentifierRow
+  assert_fields_are_eq :=
+    table.IdentifierRow.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 /-- [up_transport_someip_core::table::{impl core::clone::Clone for up_transport_someip_core::table::TableFault}::clone]:
@@ -4070,86 +4364,48 @@ def table.read_pair_or_zero
   | none => ok (0#u16, 0#u16)
   | some pair => ok pair
 
-/-- [up_transport_someip_core::table::direct_seen_before]: loop body 0:
+/-- [up_transport_someip_core::table::direct_in_rows]: loop body 0:
     Source: 'crates/up-transport-someip-core/src/table.rs', lines 104:4-111:1 -/
 @[rust_loop_body]
-def table.direct_seen_before_loop.body
-  (direct : Slice Std.U16) (end_idx : Std.Usize) (target : Std.U16)
-  (prev : Std.Usize) :
+def table.direct_in_rows_loop.body
+  (rows : Slice table.IdentifierRow) («end» : Std.Usize) (target : Std.U16)
+  (idx : Std.Usize) :
   Result (ControlFlow Std.Usize Bool)
   := do
-  if prev < end_idx
+  if idx < «end»
   then
-    let i ← table.read_u16_or_zero direct prev
-    if i = target
+    let ir ← table.read_row_or_zero rows idx
+    if ir.source = target
     then ok (done true)
     else
-      let prev1 ← lift (core.num.Usize.wrapping_add prev 1#usize)
-      ok (cont prev1)
+      let idx1 ← lift (core.num.Usize.wrapping_add idx 1#usize)
+      ok (cont idx1)
   else ok (done false)
 
-/-- [up_transport_someip_core::table::direct_seen_before]: loop 0:
+/-- [up_transport_someip_core::table::direct_in_rows]: loop 0:
     Source: 'crates/up-transport-someip-core/src/table.rs', lines 104:4-111:1 -/
 @[rust_loop]
-def table.direct_seen_before_loop
-  (direct : Slice Std.U16) (end_idx : Std.Usize) (target : Std.U16)
-  (prev : Std.Usize) :
+def table.direct_in_rows_loop
+  (rows : Slice table.IdentifierRow) («end» : Std.Usize) (target : Std.U16)
+  (idx : Std.Usize) :
   Result Bool
   := do
   loop
-    (fun prev1 => table.direct_seen_before_loop.body direct end_idx target
-      prev1)
-    prev
+    (fun idx1 => table.direct_in_rows_loop.body rows «end» target idx1)
+    idx
 
-/-- [up_transport_someip_core::table::direct_seen_before]:
+/-- [up_transport_someip_core::table::direct_in_rows]:
     Source: 'crates/up-transport-someip-core/src/table.rs', lines 102:0-111:1 -/
 @[reducible]
-def table.direct_seen_before
-  (direct : Slice Std.U16) (end_idx : Std.Usize) (target : Std.U16) :
+def table.direct_in_rows
+  (rows : Slice table.IdentifierRow) (start : Std.Usize) («end» : Std.Usize)
+  (target : Std.U16) :
   Result Bool
   := do
-  table.direct_seen_before_loop direct end_idx target 0#usize
-
-/-- [up_transport_someip_core::table::count_unique_direct]: loop body 0:
-    Source: 'crates/up-transport-someip-core/src/table.rs', lines 116:4-122:5 -/
-@[rust_loop_body]
-def table.count_unique_direct_loop.body
-  (direct : Slice Std.U16) (unique : Std.Usize) (idx : Std.Usize) :
-  Result (ControlFlow (Std.Usize × Std.Usize) Std.Usize)
-  := do
-  let i := Slice.len direct
-  if idx < i
-  then
-    let cur ← table.read_u16_or_zero direct idx
-    let b ← table.direct_seen_before direct idx cur
-    let unique1 ←
-      if b
-      then ok unique
-      else ok (core.num.Usize.wrapping_add unique 1#usize)
-    let idx1 ← lift (core.num.Usize.wrapping_add idx 1#usize)
-    ok (cont (unique1, idx1))
-  else ok (done unique)
-
-/-- [up_transport_someip_core::table::count_unique_direct]: loop 0:
-    Source: 'crates/up-transport-someip-core/src/table.rs', lines 116:4-122:5 -/
-@[rust_loop]
-def table.count_unique_direct_loop
-  (direct : Slice Std.U16) (unique : Std.Usize) (idx : Std.Usize) :
-  Result Std.Usize
-  := do
-  loop
-    (fun (unique1, idx1) => table.count_unique_direct_loop.body direct unique1
-      idx1)
-    (unique, idx)
-
-/-- [up_transport_someip_core::table::count_unique_direct]:
-    Source: 'crates/up-transport-someip-core/src/table.rs', lines 113:0-124:1 -/
-@[reducible]
-def table.count_unique_direct (direct : Slice Std.U16) : Result Std.Usize := do
-  table.count_unique_direct_loop direct 0#usize 0#usize
+  table.direct_in_rows_loop rows «end» target start
 
 /-- [up_transport_someip_core::table::record_fault]:
-    Source: 'crates/up-transport-someip-core/src/table.rs', lines 126:0-134:1 -/
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 113:0-121:1 -/
 def table.record_fault
   (out : Slice table.TableFault) (written : Std.Usize) (total : Std.U128)
   (fault : table.TableFault) :
@@ -4175,7 +4431,7 @@ def table.record_fault
   ok (out1, written1, total1)
 
 /-- [up_transport_someip_core::table::collect_table_faults_prefix]: loop body 1:
-    Source: 'crates/up-transport-someip-core/src/table.rs', lines 160:8-174:9 -/
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 147:8-161:9 -/
 @[rust_loop_body]
 def table.collect_table_faults_prefix_loop0_loop0.body
   (rows : Slice table.IdentifierRow) (limit : Std.Usize) (i : Std.U16)
@@ -4203,7 +4459,7 @@ def table.collect_table_faults_prefix_loop0_loop0.body
   else ok (done (out, written, total))
 
 /-- [up_transport_someip_core::table::collect_table_faults_prefix]: loop 1:
-    Source: 'crates/up-transport-someip-core/src/table.rs', lines 160:8-174:9 -/
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 147:8-161:9 -/
 @[rust_loop]
 def table.collect_table_faults_prefix_loop0_loop0
   (rows : Slice table.IdentifierRow) (out : Slice table.TableFault)
@@ -4218,7 +4474,7 @@ def table.collect_table_faults_prefix_loop0_loop0
     (out, written, total, j)
 
 /-- [up_transport_someip_core::table::collect_table_faults_prefix]: loop body 0:
-    Source: 'crates/up-transport-someip-core/src/table.rs', lines 146:4-176:5 -/
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 133:4-163:5 -/
 @[rust_loop_body]
 def table.collect_table_faults_prefix_loop0.body
   (field : ids.IdentifierField) (rows : Slice table.IdentifierRow)
@@ -4252,7 +4508,7 @@ def table.collect_table_faults_prefix_loop0.body
   else ok (done (out, written, total))
 
 /-- [up_transport_someip_core::table::collect_table_faults_prefix]: loop 0:
-    Source: 'crates/up-transport-someip-core/src/table.rs', lines 146:4-176:5 -/
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 133:4-163:5 -/
 @[rust_loop]
 def table.collect_table_faults_prefix_loop0
   (field : ids.IdentifierField) (rows : Slice table.IdentifierRow)
@@ -4267,7 +4523,7 @@ def table.collect_table_faults_prefix_loop0
     (out, written, total, i)
 
 /-- [up_transport_someip_core::table::collect_table_faults_prefix]:
-    Source: 'crates/up-transport-someip-core/src/table.rs', lines 136:0-178:1 -/
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 123:0-165:1 -/
 def table.collect_table_faults_prefix
   (field : ids.IdentifierField) (rows : Slice table.IdentifierRow)
   (len : Std.Usize) (out : Slice table.TableFault) :
@@ -4283,7 +4539,7 @@ def table.collect_table_faults_prefix
   ok ({ written, total }, out1)
 
 /-- [up_transport_someip_core::table::collect_table_faults]:
-    Source: 'crates/up-transport-someip-core/src/table.rs', lines 211:0-217:1
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 198:0-204:1
     Visibility: public -/
 def table.collect_table_faults
   (field : ids.IdentifierField) (rows : Slice table.IdentifierRow)
@@ -4294,7 +4550,7 @@ def table.collect_table_faults
   table.collect_table_faults_prefix field rows i out
 
 /-- [up_transport_someip_core::table::{up_transport_someip_core::table::IdentifierTable<N>}::try_from_parts]: loop body 0:
-    Source: 'crates/up-transport-someip-core/src/table.rs', lines 279:8-284:9
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 258:8-263:9
     Visibility: public -/
 @[rust_loop_body]
 def table.IdentifierTable.impl.try_from_parts_loop0.body
@@ -4315,7 +4571,7 @@ def table.IdentifierTable.impl.try_from_parts_loop0.body
   else ok (done (rows, out_idx))
 
 /-- [up_transport_someip_core::table::{up_transport_someip_core::table::IdentifierTable<N>}::try_from_parts]: loop 0:
-    Source: 'crates/up-transport-someip-core/src/table.rs', lines 279:8-284:9
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 258:8-263:9
     Visibility: public -/
 @[rust_loop]
 def table.IdentifierTable.impl.try_from_parts_loop0
@@ -4331,105 +4587,187 @@ def table.IdentifierTable.impl.try_from_parts_loop0
     (rows, out_idx, ex_idx)
 
 /-- [up_transport_someip_core::table::{up_transport_someip_core::table::IdentifierTable<N>}::try_from_parts]: loop body 1:
-    Source: 'crates/up-transport-someip-core/src/table.rs', lines 287:8-301:9
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 267:8-310:5
     Visibility: public -/
 @[rust_loop_body]
 def table.IdentifierTable.impl.try_from_parts_loop1.body
-  {N : Std.Usize} (direct : Slice Std.U16) (rows : Array table.IdentifierRow N)
+  {N : Std.Usize} (field : ids.IdentifierField) (direct : Slice Std.U16)
+  (direct_start : Std.Usize) (rows : Array table.IdentifierRow N)
   (out_idx : Std.Usize) (dir_idx : Std.Usize) :
   Result (ControlFlow ((Array table.IdentifierRow N) × Std.Usize × Std.Usize)
-    ((Array table.IdentifierRow N) × Std.Usize))
+    (core.result.Result (table.IdentifierTable N) error.TableError))
   := do
   let i := Slice.len direct
   if dir_idx < i
   then
     let val ← table.read_u16_or_zero direct dir_idx
-    let b ← table.direct_seen_before direct dir_idx val
-    let (rows1, out_idx1) ←
-      if b
-      then ok (rows, out_idx)
+    let s ← lift (Array.to_slice rows)
+    let b ← table.direct_in_rows s direct_start out_idx val
+    if b
+    then
+      let dir_idx1 ← lift (core.num.Usize.wrapping_add dir_idx 1#usize)
+      ok (cont (rows, out_idx, dir_idx1))
+    else
+      if out_idx >= N
+      then
+        let i1 ← lift (core.num.Usize.saturating_add N 1#usize)
+        ok (done (core.result.Result.Err (error.TableError.CapacityExceeded
+          field i1 N)))
       else
-        do
-        let (_, rows2) ←
+        let (_, rows1) ←
           table.write_row_array rows out_idx { source := val, wire := val }
-        let out_idx2 ← lift (core.num.Usize.wrapping_add out_idx 1#usize)
-        ok (rows2, out_idx2)
-    let dir_idx1 ← lift (core.num.Usize.wrapping_add dir_idx 1#usize)
-    ok (cont (rows1, out_idx1, dir_idx1))
-  else ok (done (rows, out_idx))
+        let out_idx1 ← lift (core.num.Usize.wrapping_add out_idx 1#usize)
+        let dir_idx1 ← lift (core.num.Usize.wrapping_add dir_idx 1#usize)
+        ok (cont (rows1, out_idx1, dir_idx1))
+  else
+    let first_buf :=
+      Array.repeat 1#usize
+        { first := table.IdentifierRow.impl.ZERO, second := none }
+    let s ← lift (Array.to_slice rows)
+    let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut first_buf)
+    let (summary, s2) ← table.collect_table_faults_prefix field s out_idx s1
+    if summary.total > 0#u128
+    then
+      let first_buf1 := to_slice_mut_back s2
+      let s3 ← lift (Array.to_slice first_buf1)
+      let first_fault ← table.read_fault_or_zero s3 0#usize
+      ok (done (core.result.Result.Err (error.TableError.Conflict field
+        first_fault summary.total)))
+    else ok (done (core.result.Result.Ok { field, rows, len := out_idx }))
 
 /-- [up_transport_someip_core::table::{up_transport_someip_core::table::IdentifierTable<N>}::try_from_parts]: loop 1:
-    Source: 'crates/up-transport-someip-core/src/table.rs', lines 287:8-301:9
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 267:8-310:5
     Visibility: public -/
 @[rust_loop]
 def table.IdentifierTable.impl.try_from_parts_loop1
-  {N : Std.Usize} (direct : Slice Std.U16) (rows : Array table.IdentifierRow N)
-  (out_idx : Std.Usize) (dir_idx : Std.Usize) :
-  Result ((Array table.IdentifierRow N) × Std.Usize)
+  {N : Std.Usize} (field : ids.IdentifierField) (direct : Slice Std.U16)
+  (rows : Array table.IdentifierRow N) (out_idx : Std.Usize)
+  (direct_start : Std.Usize) (dir_idx : Std.Usize) :
+  Result (core.result.Result (table.IdentifierTable N) error.TableError)
   := do
   loop
     (fun (rows1, out_idx1, dir_idx1) =>
-      table.IdentifierTable.impl.try_from_parts_loop1.body direct rows1
-      out_idx1 dir_idx1)
+      table.IdentifierTable.impl.try_from_parts_loop1.body field direct
+      direct_start rows1 out_idx1 dir_idx1)
     (rows, out_idx, dir_idx)
 
 /-- [up_transport_someip_core::table::{up_transport_someip_core::table::IdentifierTable<N>}::try_from_parts]:
-    Source: 'crates/up-transport-someip-core/src/table.rs', lines 251:4-323:5
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 241:4-310:5
     Visibility: public -/
 def table.IdentifierTable.impl.try_from_parts
   (N : Std.Usize) (field : ids.IdentifierField) (direct : Slice Std.U16)
   (exceptions : Slice (Std.U16 × Std.U16)) :
   Result (core.result.Result (table.IdentifierTable N) error.TableError)
   := do
-  let unique_direct ← table.count_unique_direct direct
   let i := Slice.len exceptions
-  let o ← lift (Usize.checked_add i unique_direct)
-  match o with
-  | none =>
+  if i > N
+  then
     let i1 := Slice.len exceptions
-    let i2 ← lift (core.num.Usize.saturating_add i1 unique_direct)
-    ok (core.result.Result.Err (error.TableError.CapacityExceeded field i2 N))
-  | some total =>
-    if total > N
-    then
-      ok (core.result.Result.Err (error.TableError.CapacityExceeded field total
-        N))
-    else
-      let rows := Array.repeat N table.IdentifierRow.impl.ZERO
-      let (rows1, out_idx) ←
-        table.IdentifierTable.impl.try_from_parts_loop0 exceptions rows 0#usize
-          0#usize
-      let (rows2, out_idx1) ←
-        table.IdentifierTable.impl.try_from_parts_loop1 direct rows1 out_idx
-          0#usize
-      let first_buf :=
-        Array.repeat 1#usize
-          { first := table.IdentifierRow.impl.ZERO, second := none }
-      let s ← lift (Array.to_slice rows2)
-      let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut first_buf)
-      let (summary, s2) ←
-        table.collect_table_faults_prefix field s out_idx1 s1
-      if summary.total > 0#u128
-      then
-        let first_buf1 := to_slice_mut_back s2
-        let s3 ← lift (Array.to_slice first_buf1)
-        let first_fault ← table.read_fault_or_zero s3 0#usize
-        ok (core.result.Result.Err (error.TableError.Conflict field first_fault
-          summary.total))
-      else ok (core.result.Result.Ok { field, rows := rows2, len := out_idx1 })
+    ok (core.result.Result.Err (error.TableError.CapacityExceeded field i1 N))
+  else
+    let rows := Array.repeat N table.IdentifierRow.impl.ZERO
+    let (rows1, out_idx) ←
+      table.IdentifierTable.impl.try_from_parts_loop0 exceptions rows 0#usize
+        0#usize
+    table.IdentifierTable.impl.try_from_parts_loop1 field direct rows1 out_idx
+      out_idx 0#usize
 
 /-- [up_transport_someip_core::table::{up_transport_someip_core::table::IdentifierTable<N>}::len]:
-    Source: 'crates/up-transport-someip-core/src/table.rs', lines 415:4-417:5
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 400:4-402:5
     Visibility: public -/
 def table.IdentifierTable.impl.len
   {N : Std.Usize} (self : table.IdentifierTable N) : Result Std.Usize := do
   ok self.len
 
 /-- [up_transport_someip_core::table::{up_transport_someip_core::table::IdentifierTable<N>}::is_empty]:
-    Source: 'crates/up-transport-someip-core/src/table.rs', lines 421:4-423:5
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 406:4-408:5
     Visibility: public -/
 def table.IdentifierTable.impl.is_empty
   {N : Std.Usize} (self : table.IdentifierTable N) : Result Bool := do
   ok (self.len = 0#usize)
+
+/-- [up_transport_someip_core::table::{impl core::cmp::PartialEq<up_transport_someip_core::table::IdentifierTable<N>> for up_transport_someip_core::table::IdentifierTable<N>}::eq]: loop body 0:
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 448:8-456:5
+    Visibility: public -/
+@[rust_loop_body]
+def table.IdentifierTable.Insts.CoreCmpPartialEqIdentifierTable.eq_loop.body
+  (lhs : Slice table.IdentifierRow) (rhs : Slice table.IdentifierRow)
+  (idx : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  let i := Slice.len lhs
+  if idx < i
+  then
+    let ir ← table.read_row_or_zero lhs idx
+    let ir1 ← table.read_row_or_zero rhs idx
+    let row_eq ←
+      table.IdentifierRow.Insts.CoreCmpPartialEqIdentifierRow.eq ir ir1
+    if row_eq
+    then
+      let idx1 ← lift (core.num.Usize.wrapping_add idx 1#usize)
+      ok (cont idx1)
+    else ok (done false)
+  else ok (done true)
+
+/-- [up_transport_someip_core::table::{impl core::cmp::PartialEq<up_transport_someip_core::table::IdentifierTable<N>> for up_transport_someip_core::table::IdentifierTable<N>}::eq]: loop 0:
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 448:8-456:5
+    Visibility: public -/
+@[rust_loop]
+def table.IdentifierTable.Insts.CoreCmpPartialEqIdentifierTable.eq_loop
+  (lhs : Slice table.IdentifierRow) (rhs : Slice table.IdentifierRow)
+  (idx : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun idx1 =>
+      table.IdentifierTable.Insts.CoreCmpPartialEqIdentifierTable.eq_loop.body
+      lhs rhs idx1)
+    idx
+
+/-- [up_transport_someip_core::table::{impl core::cmp::PartialEq<up_transport_someip_core::table::IdentifierTable<N>> for up_transport_someip_core::table::IdentifierTable<N>}::eq]:
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 437:4-456:5
+    Visibility: public -/
+def table.IdentifierTable.Insts.CoreCmpPartialEqIdentifierTable.eq
+  {N : Std.Usize} (self : table.IdentifierTable N)
+  (other : table.IdentifierTable N) :
+  Result Bool
+  := do
+  let field_eq ←
+    ids.IdentifierField.Insts.CoreCmpPartialEqIdentifierField.eq self.field
+      other.field
+  if field_eq
+  then
+    if self.len != other.len
+    then ok false
+    else
+      let lhs ← table.IdentifierTable.impl.rows self
+      let rhs ← table.IdentifierTable.impl.rows other
+      let i := Slice.len lhs
+      let i1 := Slice.len rhs
+      if i != i1
+      then ok false
+      else
+        table.IdentifierTable.Insts.CoreCmpPartialEqIdentifierTable.eq_loop lhs
+          rhs 0#usize
+  else ok false
+
+/-- Trait implementation: [up_transport_someip_core::table::{impl core::cmp::PartialEq<up_transport_someip_core::table::IdentifierTable<N>> for up_transport_someip_core::table::IdentifierTable<N>}]
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 436:0-457:1 -/
+@[reducible]
+def table.IdentifierTable.Insts.CoreCmpPartialEqIdentifierTable (N : Std.Usize)
+  : core.cmp.PartialEq (table.IdentifierTable N) (table.IdentifierTable N) := {
+  eq := table.IdentifierTable.Insts.CoreCmpPartialEqIdentifierTable.eq
+}
+
+/-- Trait implementation: [up_transport_someip_core::table::{impl core::cmp::Eq for up_transport_someip_core::table::IdentifierTable<N>}]
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 459:0-459:49 -/
+@[reducible]
+impl_def table.IdentifierTable.Insts.CoreCmpEq (N : Std.Usize) : core.cmp.Eq
+  (table.IdentifierTable N) := {
+  partialEqInst := table.IdentifierTable.Insts.CoreCmpPartialEqIdentifierTable
+    N
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    (table.IdentifierTable.Insts.CoreCmpEq N)
+}
 
 end UpTransportSomeipCore

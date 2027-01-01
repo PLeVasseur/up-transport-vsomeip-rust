@@ -5,34 +5,8 @@ use crate::ids::{IdentifierField, ResourceKind};
 use crate::table::TableFault;
 #[cfg(not(charon))]
 use core::fmt;
-use up_core::UUriError;
-#[cfg(not(charon))]
-use up_core::{RefusalCode, UCode};
-
-#[cfg(not(charon))]
-const fn const_refusal(code: UCode) -> RefusalCode {
-    match RefusalCode::from_code(code) {
-        Some(refusal) => refusal,
-        None => {
-            let mut wait: u8 = 0;
-            loop {
-                wait = wait.wrapping_add(1);
-                if wait == 0 {
-                    // Unreachable: called only with non-Ok UCode constants at compile time.
-                }
-            }
-        }
-    }
-}
-
-#[cfg(not(charon))]
-const REFUSAL_INVALID_ARGUMENT: RefusalCode = const_refusal(UCode::InvalidArgument);
-
-#[cfg(not(charon))]
-const REFUSAL_OUT_OF_RANGE: RefusalCode = const_refusal(UCode::OutOfRange);
-
-#[cfg(not(charon))]
-const REFUSAL_RESOURCE_EXHAUSTED: RefusalCode = const_refusal(UCode::ResourceExhausted);
+use up_core::uri::UUriError;
+use up_core::RefusalCode;
 
 /// Why constructing or deploying an [`IdentifierTable`](crate::IdentifierTable) was refused.
 #[must_use]
@@ -43,7 +17,7 @@ pub enum TableError {
     CapacityExceeded {
         /// Identifier field of the table being built.
         field: IdentifierField,
-        /// Merged row count after deduplicating `direct`, saturated at `usize::MAX`.
+        /// Lower bound on required row count (`> capacity`), saturated at `usize::MAX`.
         needed: usize,
         /// Const-generic capacity `N` of the table.
         capacity: usize,
@@ -59,13 +33,12 @@ pub enum TableError {
     },
 }
 
-#[cfg(not(charon))]
 impl TableError {
     /// Canonical non-`Ok` uProtocol refusal code for this error.
     pub const fn refusal_code(&self) -> RefusalCode {
         match self {
-            Self::CapacityExceeded { .. } => REFUSAL_RESOURCE_EXHAUSTED,
-            Self::Conflict { .. } => REFUSAL_INVALID_ARGUMENT,
+            Self::CapacityExceeded { .. } => RefusalCode::RESOURCE_EXHAUSTED,
+            Self::Conflict { .. } => RefusalCode::INVALID_ARGUMENT,
         }
     }
 }
@@ -74,7 +47,7 @@ impl TableError {
 impl fmt::Display for TableError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.pad(match self {
+        f.write_str(match self {
             Self::CapacityExceeded { .. } => "SOME/IP identifier table capacity exceeded",
             Self::Conflict { .. } => "SOME/IP identifier table contains range or collision fault",
         })
@@ -128,20 +101,19 @@ pub enum MappingError {
     UriConstruction(UUriError),
 }
 
-#[cfg(not(charon))]
 impl MappingError {
     /// Canonical non-`Ok` uProtocol refusal code for this error.
     pub const fn refusal_code(&self) -> RefusalCode {
         match self {
             Self::NoWireImage { .. } | Self::UnmappedSource { .. } | Self::UnmappedWire { .. } => {
-                REFUSAL_OUT_OF_RANGE
+                RefusalCode::OUT_OF_RANGE
             }
             Self::TableDeployment(err) => err.refusal_code(),
             Self::NonConcreteUri
             | Self::InvalidAuthority
             | Self::InvalidResource(_)
             | Self::DuplicateField(_)
-            | Self::UriConstruction(_) => REFUSAL_INVALID_ARGUMENT,
+            | Self::UriConstruction(_) => RefusalCode::INVALID_ARGUMENT,
         }
     }
 }
@@ -150,17 +122,25 @@ impl MappingError {
 impl fmt::Display for MappingError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.pad(match self {
-            Self::NonConcreteUri => "UUri is invalid or contains a wildcard component",
-            Self::InvalidAuthority => "authority is invalid or is a wildcard",
-            Self::InvalidResource(_) => "resource identifier is neither a method nor an event",
-            Self::DuplicateField(_) => "duplicate identifier table for SOME/IP field",
-            Self::NoWireImage { .. } => "identifier has no direct stock SOME/IP wire image",
-            Self::UnmappedSource { .. } => "source identifier is not declared in translation table",
-            Self::UnmappedWire { .. } => "wire identifier is not declared in translation table",
-            Self::TableDeployment(err) => return err.fmt(f),
-            Self::UriConstruction(err) => return err.fmt(f),
-        })
+        match self {
+            Self::NonConcreteUri => f.write_str("UUri is invalid or contains a wildcard component"),
+            Self::InvalidAuthority => f.write_str("authority is invalid or is a wildcard"),
+            Self::InvalidResource(_) => {
+                f.write_str("resource identifier is neither a method nor an event")
+            }
+            Self::DuplicateField(_) => f.write_str("duplicate identifier table for SOME/IP field"),
+            Self::NoWireImage { .. } => {
+                f.write_str("identifier has no direct stock SOME/IP wire image")
+            }
+            Self::UnmappedSource { .. } => {
+                f.write_str("source identifier is not declared in translation table")
+            }
+            Self::UnmappedWire { .. } => {
+                f.write_str("wire identifier is not declared in translation table")
+            }
+            Self::TableDeployment(err) => err.fmt(f),
+            Self::UriConstruction(err) => err.fmt(f),
+        }
     }
 }
 
@@ -201,6 +181,8 @@ pub enum CodecError {
     },
     /// `payload_len + 8` does not fit in a 32-bit SOME/IP Length field.
     PayloadLengthOverflow,
+    /// Header `length` field is smaller than the mandatory 8-byte trailing header minimum.
+    InvalidLengthField(u32),
     /// Header `length` field disagrees with `payload.len() + 8`.
     LengthFieldMismatch {
         /// Declared `length` field inside the header.
@@ -208,6 +190,12 @@ pub enum CodecError {
         /// Expected `length` field (`payload.len() + 8`).
         expected: u32,
     },
+    /// Header `protocol_version` octet is not stock SOME/IP version `1`.
+    InvalidProtocolVersion(u8),
+    /// Header `interface_version` octet lies outside the wire major-version domain (`0..=0xFE`).
+    InvalidInterfaceVersion(u8),
+    /// Header `message_type` octet is not a recognized SOME/IP [`MessageType`](crate::MessageType).
+    InvalidMessageType(u8),
     /// Outbound request/event constructor received a [`RouteKey`](crate::RouteKey) of the opposite
     /// resource kind (e.g., an event key for a request or a method key for a notification).
     RouteKindMismatch {
@@ -225,19 +213,22 @@ pub enum CodecError {
     ZeroErrorReturnCode,
 }
 
-#[cfg(not(charon))]
 impl CodecError {
     /// Canonical non-`Ok` uProtocol refusal code for this error.
     pub const fn refusal_code(&self) -> RefusalCode {
         match self {
-            Self::OutputTooSmall { .. } => REFUSAL_RESOURCE_EXHAUSTED,
-            Self::PayloadLengthOverflow => REFUSAL_OUT_OF_RANGE,
+            Self::OutputTooSmall { .. } => RefusalCode::RESOURCE_EXHAUSTED,
+            Self::PayloadLengthOverflow => RefusalCode::OUT_OF_RANGE,
             Self::InputTooShort { .. }
+            | Self::InvalidLengthField(_)
             | Self::LengthFieldMismatch { .. }
+            | Self::InvalidProtocolVersion(_)
+            | Self::InvalidInterfaceVersion(_)
+            | Self::InvalidMessageType(_)
             | Self::RouteKindMismatch { .. }
             | Self::ZeroRequestSession
             | Self::InvalidAnswerMessageType(_)
-            | Self::ZeroErrorReturnCode => REFUSAL_INVALID_ARGUMENT,
+            | Self::ZeroErrorReturnCode => RefusalCode::INVALID_ARGUMENT,
         }
     }
 }
@@ -246,11 +237,17 @@ impl CodecError {
 impl fmt::Display for CodecError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.pad(match self {
+        f.write_str(match self {
             Self::InputTooShort { .. } => "SOME/IP input is shorter than the 16-byte header",
             Self::OutputTooSmall { .. } => "SOME/IP output buffer is too small",
             Self::PayloadLengthOverflow => "SOME/IP payload length overflows 32-bit Length field",
+            Self::InvalidLengthField(_) => "SOME/IP header Length is below the 8-byte minimum",
             Self::LengthFieldMismatch { .. } => "SOME/IP header Length disagrees with payload size",
+            Self::InvalidProtocolVersion(_) => "SOME/IP header Protocol Version is not 1",
+            Self::InvalidInterfaceVersion(_) => {
+                "SOME/IP header Interface Version is outside 0..=0xFE"
+            }
+            Self::InvalidMessageType(_) => "SOME/IP header Message Type is not recognized",
             Self::RouteKindMismatch { .. } => {
                 "SOME/IP route resource kind disagrees with outbound message type"
             }
@@ -279,7 +276,6 @@ pub enum SomeIpError {
     Uri(UUriError),
 }
 
-#[cfg(not(charon))]
 impl SomeIpError {
     /// Canonical non-`Ok` uProtocol refusal code for this error.
     pub const fn refusal_code(&self) -> RefusalCode {
@@ -287,33 +283,29 @@ impl SomeIpError {
             Self::Table(err) => err.refusal_code(),
             Self::Mapping(err) => err.refusal_code(),
             Self::Codec(err) => err.refusal_code(),
-            Self::Uri(_) => REFUSAL_INVALID_ARGUMENT,
+            Self::Uri(err) => err.refusal_code(),
         }
     }
 }
 
-#[cfg(not(charon))]
 impl From<TableError> for SomeIpError {
     fn from(err: TableError) -> Self {
         Self::Table(err)
     }
 }
 
-#[cfg(not(charon))]
 impl From<MappingError> for SomeIpError {
     fn from(err: MappingError) -> Self {
         Self::Mapping(err)
     }
 }
 
-#[cfg(not(charon))]
 impl From<CodecError> for SomeIpError {
     fn from(err: CodecError) -> Self {
         Self::Codec(err)
     }
 }
 
-#[cfg(not(charon))]
 impl From<UUriError> for SomeIpError {
     fn from(err: UUriError) -> Self {
         Self::Uri(err)

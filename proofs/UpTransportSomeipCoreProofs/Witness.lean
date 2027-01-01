@@ -1,5 +1,6 @@
 -- SPDX-License-Identifier: Apache-2.0
 import UpTransportSomeipCoreProofs.Common
+import UpTransportSomeipCoreProofs.Error
 import UpTransportSomeipCoreProofs.Ids
 import UpTransportSomeipCoreProofs.Cookie
 import UpTransportSomeipCoreProofs.Header
@@ -7,10 +8,10 @@ import UpTransportSomeipCoreProofs.Table
 import UpTransportSomeipCoreProofs.Mapping
 
 /-!
-# Concrete closed witnesses for `up-transport-someip-core` C2 A01 obligations
+# Concrete closed witnesses for `up-transport-someip-core`
 
-Every registered witness is a closed theorem (0 binders) applying its obligation theorem to
-concrete arguments. Companion lemmas also test the result predicates.
+Every witness is a closed theorem (0 binders) applying its public refinement theorem to
+concrete arguments. Companion regression lemmas also test refusal predicates directly.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -132,6 +133,76 @@ private def sampleImage : mapping.ServiceImage :=
     major := { raw := 1#u8 }
     resource := { raw := 1#u16 } }
 
+private theorem sampleImage_wf : ServiceImageWf sampleImage := by
+  refine ⟨by decide, by decide, by decide, Or.inl (by decide)⟩
+
+/-! ## Error witnesses -/
+
+theorem table_error_refusal_code_w :
+    ∃ r, error.TableError.impl.refusal_code (.CapacityExceeded .Service 5#usize 4#usize) = ok r ∧
+      absUCode r.refused_code = .resourceExhausted ∧
+      absRefusal? r = UPProtocol.Basics.refusal? .resourceExhausted ∧
+      (absRefusal? r).isSome = true :=
+  table_error_refusal_code_refines (.CapacityExceeded .Service 5#usize 4#usize)
+
+theorem mapping_error_refusal_code_w :
+    ∃ r, error.MappingError.impl.refusal_code (.NoWireImage .Service 0#u16) = ok r ∧
+      absUCode r.refused_code = .outOfRange ∧
+      absRefusal? r = UPProtocol.Basics.refusal? .outOfRange ∧
+      (absRefusal? r).isSome = true :=
+  mapping_error_refusal_code_refines (.NoWireImage .Service 0#u16)
+
+theorem codec_error_refusal_code_w :
+    ∃ r, error.CodecError.impl.refusal_code (.InvalidProtocolVersion 2#u8) = ok r ∧
+      absUCode r.refused_code = .invalidArgument ∧
+      absRefusal? r = UPProtocol.Basics.refusal? .invalidArgument ∧
+      (absRefusal? r).isSome = true :=
+  codec_error_refusal_code_refines (.InvalidProtocolVersion 2#u8)
+
+theorem someip_error_refusal_code_w :
+    ∃ r, error.SomeIpError.impl.refusal_code (.Uri .ZeroInstanceId) = ok r ∧
+      absUCode r.refused_code = .invalidArgument ∧
+      absRefusal? r = UPProtocol.Basics.refusal? .invalidArgument ∧
+      (absRefusal? r).isSome = true :=
+  someip_error_refusal_code_refines (.Uri .ZeroInstanceId)
+
+theorem someip_error_from_table_w :
+    ∃ se, error.SomeIpError.Insts.CoreConvertFromTableError.from
+        (.CapacityExceeded .Service 5#usize 4#usize) = ok se ∧
+      se = .Table (.CapacityExceeded .Service 5#usize 4#usize) ∧
+      UPProtocol.Basics.refusal? (someIpErrorCode se) =
+        UPProtocol.Basics.refusal? .resourceExhausted :=
+  someip_error_from_table_refines (.CapacityExceeded .Service 5#usize 4#usize)
+
+theorem someip_error_from_mapping_w :
+    ∃ se, error.SomeIpError.Insts.CoreConvertFromMappingError.from .NonConcreteUri = ok se ∧
+      se = .Mapping .NonConcreteUri ∧
+      UPProtocol.Basics.refusal? (someIpErrorCode se) =
+        UPProtocol.Basics.refusal? .invalidArgument :=
+  someip_error_from_mapping_refines .NonConcreteUri
+
+theorem someip_error_from_codec_w :
+    ∃ se, error.SomeIpError.Insts.CoreConvertFromCodecError.from .PayloadLengthOverflow = ok se ∧
+      se = .Codec .PayloadLengthOverflow ∧
+      UPProtocol.Basics.refusal? (someIpErrorCode se) =
+        UPProtocol.Basics.refusal? .outOfRange :=
+  someip_error_from_codec_refines .PayloadLengthOverflow
+
+theorem someip_error_from_uuri_w :
+    ∃ se, error.SomeIpError.Insts.CoreConvertFromUUriError.from .ZeroInstanceId = ok se ∧
+      se = .Uri .ZeroInstanceId ∧
+      UPProtocol.Basics.refusal? (someIpErrorCode se) =
+        UPProtocol.Basics.refusal? .invalidArgument :=
+  someip_error_from_uuri_refines .ZeroInstanceId
+
+/-! ## Identifier witnesses -/
+
+theorem identifier_field_eq_w :
+    ∃ r, ids.IdentifierField.Insts.CoreCmpPartialEqIdentifierField.eq .Service .Service = ok r ∧
+      core.cmp.PartialEq.eq ids.IdentifierField.Insts.CoreCmpPartialEqIdentifierField .Service .Service = ok r ∧
+      r = (absField .Service == absField .Service) :=
+  identifier_field_eq_refines .Service .Service
+
 theorem is_source_valid_w :
     ∃ r, ids.is_source_valid .Method 32767#u16 = ok r ∧
       r = SomeIp.sourceDomain (absField .Method) (32767#u16).val :=
@@ -151,6 +222,11 @@ theorem service_id_try_new_wire_w :
     ∃ r, ids.ServiceId.impl.try_new_wire 0#u16 = ok r ∧
       r = if SomeIp.wireDomain .service (0#u16).val then some { raw := 0#u16 } else none :=
   service_id_try_new_wire_refines 0#u16
+
+theorem service_id_is_wire_valid_w :
+    ∃ r, ids.ServiceId.impl.is_wire_valid { raw := 4660#u16 } = ok r ∧
+      r = SomeIp.wireDomain .service (4660#u16).val :=
+  service_id_is_wire_valid_refines { raw := 4660#u16 }
 
 theorem instance_id_try_new_w :
     ∃ r, ids.InstanceId.impl.try_new 1#u16 = ok r ∧
@@ -182,6 +258,97 @@ theorem resource_id_try_new_event_wire_w :
       r = if SomeIp.wireDomain .event (32768#u16).val then some { raw := 32768#u16 } else none :=
   resource_id_try_new_event_wire_refines 32768#u16
 
+theorem resource_id_is_wire_valid_w :
+    ∃ r, ids.ResourceId.impl.is_wire_valid { raw := 1#u16 } = ok r ∧
+      r = if (1#u16).val < 32768 then SomeIp.wireDomain .method (1#u16).val
+          else SomeIp.wireDomain .event (1#u16).val :=
+  resource_id_is_wire_valid_refines { raw := 1#u16 }
+
+theorem message_type_as_u8_w :
+    ∃ raw, ids.MessageType.impl.as_u8 .Request = ok raw ∧
+      UInt8.ofNat raw.val = absMessageTypeByte .Request ∧
+      isStandardMessageTypeByte (UInt8.ofNat raw.val) = true :=
+  message_type_as_u8_refines .Request
+
+theorem message_type_from_u8_w :
+    ∃ r, ids.MessageType.impl.from_u8 0#u8 = ok r ∧
+      match r with
+      | some mt =>
+        UInt8.ofNat (0#u8).val = absMessageTypeByte mt ∧
+        isStandardMessageTypeByte (UInt8.ofNat (0#u8).val) = true ∧
+        ids.MessageType.impl.as_u8 mt = ok 0#u8
+      | none => isStandardMessageTypeByte (UInt8.ofNat (0#u8).val) = false :=
+  message_type_from_u8_refines 0#u8
+
+theorem client_id_new_get_w :
+    ∃ c v, ids.ClientId.impl.new 16#u16 = ok c ∧
+      ids.ClientId.impl.get c = ok v ∧
+      UInt16.ofNat v.val = UInt16.ofNat (16#u16).val ∧
+      v = 16#u16 :=
+  client_id_new_get_refines 16#u16
+
+theorem session_id_new_get_w :
+    ∃ s v z, ids.SessionId.impl.new 1#u16 = ok s ∧
+      ids.SessionId.impl.get s = ok v ∧
+      ids.SessionId.impl.is_zero s = ok z ∧
+      v = 1#u16 ∧ z = (UInt16.ofNat (1#u16).val == 0) :=
+  session_id_new_get_refines 1#u16
+
+theorem session_id_try_nonzero_w :
+    ∃ r, ids.SessionId.impl.try_nonzero 1#u16 = ok r ∧
+      r = if UInt16.ofNat (1#u16).val != 0 then some { raw := 1#u16 } else none :=
+  session_id_try_nonzero_refines 1#u16
+
+theorem connection_id_new_get_w :
+    ∃ c v, ids.ConnectionId.impl.new 7#u64 = ok c ∧
+      ids.ConnectionId.impl.get c = ok v ∧
+      v = 7#u64 ∧
+      (absContext sampleEp sampleEp { carrier := .Tcp c, direction := .FromClient }).association =
+        some (7#u64).val :=
+  connection_id_new_get_refines sampleEp sampleEp 7#u64
+
+theorem return_code_new_as_u8_w :
+    ∃ rc raw, ids.ReturnCode.impl.new 0#u8 = ok rc ∧
+      ids.ReturnCode.impl.as_u8 rc = ok raw ∧
+      raw = 0#u8 ∧
+      SomeIp.unlisted (UInt8.ofNat raw.val) = SomeIp.unlisted (UInt8.ofNat (0#u8).val) :=
+  return_code_new_as_u8_refines 0#u8
+
+private def sampleContract : SomeIp.Contract := uriDeployContract 1 1 1 1 true
+
+theorem return_code_constants_w :
+    SomeIp.decodeCode sampleContract (UInt8.ofNat ids.ReturnCode.impl.E_OK.raw.val) = .ok ∧
+    SomeIp.decodeCode sampleContract (UInt8.ofNat ids.ReturnCode.impl.E_NOT_OK.raw.val) = .unknown ∧
+    SomeIp.decodeCode sampleContract (UInt8.ofNat ids.ReturnCode.impl.E_UNKNOWN_SERVICE.raw.val) = .notFound ∧
+    SomeIp.decodeCode sampleContract (UInt8.ofNat ids.ReturnCode.impl.E_UNKNOWN_METHOD.raw.val) = .invalidArgument ∧
+    SomeIp.decodeCode sampleContract (UInt8.ofNat ids.ReturnCode.impl.E_NOT_READY.raw.val) = .unavailable ∧
+    SomeIp.decodeCode sampleContract (UInt8.ofNat ids.ReturnCode.impl.E_NOT_REACHABLE.raw.val) = .internal ∧
+    SomeIp.decodeCode sampleContract (UInt8.ofNat ids.ReturnCode.impl.E_TIMEOUT.raw.val) = .deadlineExceeded ∧
+    SomeIp.decodeCode sampleContract (UInt8.ofNat ids.ReturnCode.impl.E_WRONG_PROTOCOL_VERSION.raw.val) = .failedPrecondition ∧
+    SomeIp.decodeCode sampleContract (UInt8.ofNat ids.ReturnCode.impl.E_WRONG_INTERFACE_VERSION.raw.val) = .failedPrecondition ∧
+    SomeIp.decodeCode sampleContract (UInt8.ofNat ids.ReturnCode.impl.E_MALFORMED_MESSAGE.raw.val) = .dataLoss ∧
+    SomeIp.decodeCode sampleContract (UInt8.ofNat ids.ReturnCode.impl.E_WRONG_MESSAGE_TYPE.raw.val) = .invalidArgument ∧
+    SomeIp.unlisted (UInt8.ofNat ids.ReturnCode.impl.E_OK.raw.val) = false ∧
+    SomeIp.unlisted (UInt8.ofNat ids.ReturnCode.impl.E_NOT_OK.raw.val) = false ∧
+    SomeIp.unlisted (UInt8.ofNat ids.ReturnCode.impl.E_UNKNOWN_SERVICE.raw.val) = false ∧
+    SomeIp.unlisted (UInt8.ofNat ids.ReturnCode.impl.E_UNKNOWN_METHOD.raw.val) = false ∧
+    SomeIp.unlisted (UInt8.ofNat ids.ReturnCode.impl.E_NOT_READY.raw.val) = false ∧
+    SomeIp.unlisted (UInt8.ofNat ids.ReturnCode.impl.E_NOT_REACHABLE.raw.val) = false ∧
+    SomeIp.unlisted (UInt8.ofNat ids.ReturnCode.impl.E_TIMEOUT.raw.val) = false ∧
+    SomeIp.unlisted (UInt8.ofNat ids.ReturnCode.impl.E_WRONG_PROTOCOL_VERSION.raw.val) = false ∧
+    SomeIp.unlisted (UInt8.ofNat ids.ReturnCode.impl.E_WRONG_INTERFACE_VERSION.raw.val) = false ∧
+    SomeIp.unlisted (UInt8.ofNat ids.ReturnCode.impl.E_MALFORMED_MESSAGE.raw.val) = false ∧
+    SomeIp.unlisted (UInt8.ofNat ids.ReturnCode.impl.E_WRONG_MESSAGE_TYPE.raw.val) = false :=
+  return_code_constants_refines sampleContract rfl
+
+theorem unit_context_new_w :
+    ∃ ctx, ids.UnitContext.impl.new .Udp .FromClient = ok ctx ∧
+      absContext sampleEp sampleEp ctx =
+        { server := sampleEp, remote := sampleEp, association := none, fromServer := false } :=
+  unit_context_new_refines sampleEp sampleEp .Udp .FromClient
+
+/-! ## Magic cookie witnesses -/
+
 theorem is_magic_cookie_w :
     ∃ r, cookie.is_magic_cookie { carrier := .Udp, direction := .FromClient }
         { header := sampleHdr, body := sampleEmptySlice } = ok r ∧
@@ -204,6 +371,8 @@ theorem server_magic_cookie_w :
       SomeIp.cookie { server := sampleEp, remote := sampleEp, association := some 1, fromServer := true } w = true ∧
       SomeIp.cookie { server := sampleEp, remote := sampleEp, association := none, fromServer := true } w = false :=
   server_magic_cookie_refines sampleEp sampleEp 1
+
+/-! ## Header & codec witnesses -/
 
 theorem checked_wire_length_w :
     ∃ r, header.checked_wire_length 0#usize = ok r ∧
@@ -241,10 +410,42 @@ theorem encode_message_into_w :
 theorem decode_message_w :
     ∃ r, header.decode_message sampleEmptySlice = ok r ∧
       (match r with
-       | .Ok msg => SomeIp.parse (absBytes sampleEmptySlice) = some (absMsg msg)
-       | .Err e => e = .InputTooShort (Slice.len sampleEmptySlice) 16#usize ∧
-           SomeIp.parse (absBytes sampleEmptySlice) = none) :=
+       | .Ok msg =>
+         SomeIp.parse (absBytes sampleEmptySlice) = some (absMsg msg) ∧
+         8 ≤ (absMsg msg).length.toNat ∧
+         (absBytes sampleEmptySlice).length = (absMsg msg).length.toNat + 8 ∧
+         (absMsg msg).protocol = 1 ∧
+         SomeIp.wireDomain .major (absMsg msg).major.toNat = true ∧
+         isStandardMessageTypeByte (absMsg msg).kind = true
+       | .Err e =>
+         match SomeIp.parse (absBytes sampleEmptySlice) with
+         | none => e = .InputTooShort (Slice.len sampleEmptySlice) 16#usize
+         | some w =>
+           (w.length.toNat < 8 ∧ ∃ d, e = .InvalidLengthField d ∧ d.val = w.length.toNat) ∨
+           (8 ≤ w.length.toNat ∧ ¬ (w.body.length + 8 < 2 ^ 32) ∧ e = .PayloadLengthOverflow) ∨
+           (8 ≤ w.length.toNat ∧ w.body.length + 8 < 2 ^ 32 ∧
+             w.length.toNat ≠ w.body.length + 8 ∧
+             ∃ d exp, e = .LengthFieldMismatch d exp ∧
+               d.val = w.length.toNat ∧ exp.val = w.body.length + 8) ∨
+           (w.length.toNat = w.body.length + 8 ∧ w.protocol ≠ 1 ∧
+             ∃ p, e = .InvalidProtocolVersion p ∧ UInt8.ofNat p.val = w.protocol) ∨
+           (w.length.toNat = w.body.length + 8 ∧ w.protocol = 1 ∧
+             SomeIp.wireDomain .major w.major.toNat = false ∧
+             ∃ m, e = .InvalidInterfaceVersion m ∧ UInt8.ofNat m.val = w.major) ∨
+           (w.length.toNat = w.body.length + 8 ∧ w.protocol = 1 ∧
+             SomeIp.wireDomain .major w.major.toNat = true ∧
+             isStandardMessageTypeByte w.kind = false ∧
+             ∃ k, e = .InvalidMessageType k ∧ UInt8.ofNat k.val = w.kind)) :=
   decode_message_refines sampleEmptySlice
+
+theorem header_parsed_message_type_w :
+    ∃ r, header.SomeIpHeader.impl.parsed_message_type sampleHdr = ok r ∧
+      match r with
+      | some mt =>
+        (absWire sampleHdr []).kind = absMessageTypeByte mt ∧
+        isStandardMessageTypeByte (absWire sampleHdr []).kind = true
+      | none => isStandardMessageTypeByte (absWire sampleHdr []).kind = false :=
+  header_parsed_message_type_refines sampleHdr
 
 theorem header_request_w :
     ∃ r, header.SomeIpHeader.impl.request sampleMethodRoute { raw := 16#u16 } { raw := 1#u16 } 0#usize = ok r ∧
@@ -320,6 +521,62 @@ theorem header_answer_to_w :
            ¬ ((0#usize).val + 8 < 2 ^ 32) ∧ e = .PayloadLengthOverflow)) :=
   header_answer_to_refines sampleHdr .Response { raw := 0#u8 } 0#usize
 
+theorem header_with_service_w :
+    ∃ hdr', header.SomeIpHeader.impl.with_service sampleHdr 2#u16 = ok hdr' ∧
+      absWire hdr' [] = { absWire sampleHdr [] with service := UInt16.ofNat (2#u16).val } :=
+  header_with_service_refines sampleHdr 2#u16 []
+
+theorem header_with_resource_w :
+    ∃ hdr', header.SomeIpHeader.impl.with_resource sampleHdr 3#u16 = ok hdr' ∧
+      absWire hdr' [] = { absWire sampleHdr [] with resource := UInt16.ofNat (3#u16).val } :=
+  header_with_resource_refines sampleHdr 3#u16 []
+
+theorem header_with_major_w :
+    ∃ hdr', header.SomeIpHeader.impl.with_major sampleHdr 2#u8 = ok hdr' ∧
+      absWire hdr' [] = { absWire sampleHdr [] with major := UInt8.ofNat (2#u8).val } :=
+  header_with_major_refines sampleHdr 2#u8 []
+
+theorem header_with_session_w :
+    ∃ hdr', header.SomeIpHeader.impl.with_session sampleHdr { raw := 5#u16 } = ok hdr' ∧
+      absWire hdr' [] = { absWire sampleHdr [] with session := UInt16.ofNat (5#u16).val } :=
+  header_with_session_refines sampleHdr { raw := 5#u16 } []
+
+theorem header_with_client_w :
+    ∃ hdr', header.SomeIpHeader.impl.with_client sampleHdr { raw := 9#u16 } = ok hdr' ∧
+      absWire hdr' [] = { absWire sampleHdr [] with client := UInt16.ofNat (9#u16).val } :=
+  header_with_client_refines sampleHdr { raw := 9#u16 } []
+
+theorem header_with_return_code_w :
+    ∃ hdr', header.SomeIpHeader.impl.with_return_code sampleHdr { raw := 1#u8 } = ok hdr' ∧
+      absWire hdr' [] = { absWire sampleHdr [] with code := UInt8.ofNat (1#u8).val } :=
+  header_with_return_code_refines sampleHdr { raw := 1#u8 } []
+
+theorem header_with_protocol_version_w :
+    ∃ hdr', header.SomeIpHeader.impl.with_protocol_version sampleHdr 1#u8 = ok hdr' ∧
+      absWire hdr' [] = { absWire sampleHdr [] with protocol := UInt8.ofNat (1#u8).val } :=
+  header_with_protocol_version_refines sampleHdr 1#u8 []
+
+theorem header_with_message_type_w :
+    ∃ hdr', header.SomeIpHeader.impl.with_message_type sampleHdr 128#u8 = ok hdr' ∧
+      absWire hdr' [] = { absWire sampleHdr [] with kind := UInt8.ofNat (128#u8).val } :=
+  header_with_message_type_refines sampleHdr 128#u8 []
+
+theorem header_with_length_w :
+    ∃ hdr', header.SomeIpHeader.impl.with_length sampleHdr 12#u32 = ok hdr' ∧
+      absWire hdr' [] = { absWire sampleHdr [] with length := UInt32.ofNat (12#u32).val } :=
+  header_with_length_refines sampleHdr 12#u32 []
+
+theorem message_new_accessors_w :
+    ∃ msg h b,
+      header.SomeIpMessage.impl.new sampleHdr sampleEmptySlice = ok msg ∧
+      header.SomeIpMessage.impl.header msg = ok h ∧
+      header.SomeIpMessage.impl.body msg = ok b ∧
+      absMsg msg = absWire h (absBytes b) ∧
+      h = sampleHdr ∧ b = sampleEmptySlice :=
+  message_new_accessors_refines sampleHdr sampleEmptySlice
+
+/-! ## IdentifierTable witnesses -/
+
 theorem collect_table_faults_w :
     ∃ r, table.collect_table_faults .Method sampleRowSlice sampleFaultSlice = ok r ∧
       let (summary, out') := r
@@ -348,7 +605,8 @@ theorem try_from_parts_w :
           error.TableError.casesOn (motive := fun _ => Prop) e
             (fun f needed cap =>
               f = ids.IdentifierField.Method ∧ cap = 4#usize ∧ specTbl.rows.length > (4#usize).val ∧
-              needed.val = min Usize.max specTbl.rows.length)
+              needed.val = if sampleEmptyPairSlice.length > (4#usize).val then sampleEmptyPairSlice.length
+                           else min Usize.max ((4#usize).val + 1))
             (fun f first total_faults =>
               f = ids.IdentifierField.Method ∧ specTbl.rows.length ≤ (4#usize).val ∧
               SomeIp.conflict (absField ids.IdentifierField.Method) specTbl.rows = some (absFault first) ∧
@@ -373,10 +631,44 @@ theorem table_to_wire_w :
       r.map (·.val) = SomeIp.translate (absTable sampleEmptyTable) false (1#u16).val :=
   table_to_wire_refines sampleEmptyTable 1#u16 sampleEmptyTable_wf
 
-theorem table_from_wire_w :
-    ∃ r, table.IdentifierTable.impl.from_wire sampleEmptyTable 1#u16 = ok r ∧
+theorem table_to_source_w :
+    ∃ r, table.IdentifierTable.impl.to_source sampleEmptyTable 1#u16 = ok r ∧
       r.map (·.val) = SomeIp.translate (absTable sampleEmptyTable) true (1#u16).val :=
-  table_from_wire_refines sampleEmptyTable 1#u16 sampleEmptyTable_wf
+  table_to_source_refines sampleEmptyTable 1#u16 sampleEmptyTable_wf
+
+theorem identifier_row_eq_w :
+    ∃ r, table.IdentifierRow.Insts.CoreCmpPartialEqIdentifierRow.eq
+        { source := 1#u16, wire := 2#u16 } { source := 1#u16, wire := 2#u16 } = ok r ∧
+      core.cmp.PartialEq.eq table.IdentifierRow.Insts.CoreCmpPartialEqIdentifierRow
+        { source := 1#u16, wire := 2#u16 } { source := 1#u16, wire := 2#u16 } = ok r ∧
+      r = (absRow { source := 1#u16, wire := 2#u16 } == absRow { source := 1#u16, wire := 2#u16 }) :=
+  identifier_row_eq_refines { source := 1#u16, wire := 2#u16 } { source := 1#u16, wire := 2#u16 }
+
+theorem table_len_w :
+    ∃ l, table.IdentifierTable.impl.len sampleEmptyTable = ok l ∧
+      l.val = (absTable sampleEmptyTable).rows.length :=
+  table_len_refines sampleEmptyTable sampleEmptyTable_wf
+
+theorem table_is_empty_w :
+    ∃ b, table.IdentifierTable.impl.is_empty sampleEmptyTable = ok b ∧
+      b = (absTable sampleEmptyTable).rows.isEmpty :=
+  table_is_empty_refines sampleEmptyTable sampleEmptyTable_wf
+
+theorem table_field_w :
+    ∃ f, table.IdentifierTable.impl.field sampleEmptyTable = ok f ∧
+      absField f = (absTable sampleEmptyTable).field :=
+  table_field_refines sampleEmptyTable
+
+theorem table_eq_w :
+    ∃ r, table.IdentifierTable.Insts.CoreCmpPartialEqIdentifierTable.eq
+        sampleEmptyTable sampleEmptyTable = ok r ∧
+      core.cmp.PartialEq.eq (table.IdentifierTable.Insts.CoreCmpPartialEqIdentifierTable 4#usize)
+        sampleEmptyTable sampleEmptyTable = ok r ∧
+      r = ((absTable sampleEmptyTable).field == (absTable sampleEmptyTable).field &&
+           (absTable sampleEmptyTable).rows == (absTable sampleEmptyTable).rows) :=
+  table_eq_refines sampleEmptyTable sampleEmptyTable sampleEmptyTable_wf sampleEmptyTable_wf
+
+/-! ## Mapping witnesses -/
 
 theorem service_image_try_new_w :
     ∃ r, mapping.ServiceImage.impl.try_new { raw := 4660#u16 } { raw := 1#u16 }
@@ -409,6 +701,26 @@ theorem service_image_try_new_w :
            (¬ ((1#u16).val < 32768) ∧ SomeIp.wireDomain .event (1#u16).val = false ∧
             e = .NoWireImage .Event 1#u16)))) :=
   service_image_try_new_refines { raw := 4660#u16 } { raw := 1#u16 } { raw := 1#u8 } { raw := 1#u16 }
+
+theorem service_image_accessors_w :
+    ∃ s i m r,
+      mapping.ServiceImage.impl.service sampleImage = ok s ∧
+      mapping.ServiceImage.impl.instance sampleImage = ok i ∧
+      mapping.ServiceImage.impl.major sampleImage = ok m ∧
+      mapping.ServiceImage.impl.resource sampleImage = ok r ∧
+      UInt16.ofNat s.raw.val = (absImage sampleImage).service ∧
+      UInt16.ofNat i.raw.val = (absImage sampleImage).instanceId ∧
+      UInt8.ofNat m.raw.val = (absImage sampleImage).major ∧
+      UInt16.ofNat r.raw.val = (absImage sampleImage).resource :=
+  service_image_accessors_refines sampleImage
+
+theorem service_image_route_key_w :
+    ∃ rk, mapping.ServiceImage.impl.route_key sampleImage = ok rk ∧
+      RouteKeyWf rk ∧
+      UInt16.ofNat rk.service.raw.val = (absImage sampleImage).service ∧
+      UInt8.ofNat rk.major.raw.val = (absImage sampleImage).major ∧
+      UInt16.ofNat rk.resource.raw.val = (absImage sampleImage).resource :=
+  service_image_route_key_refines sampleImage sampleImage_wf
 
 theorem route_key_try_from_parts_w :
     ∃ r, mapping.RouteKey.impl.try_from_parts { raw := 4660#u16 } { raw := 1#u8 }
@@ -484,45 +796,47 @@ theorem uri_mapping_identity_w :
       (∀ field x, absMapField m field false x = Option.guard (SomeIp.wireDomain (absField field)) x) :=
   uri_mapping_identity_refines 4#usize
 
+theorem uri_mapping_table_w :
+    ∃ r, mapping.UriMapping.impl.table sampleIdMap .Method = ok r ∧
+      r = mappingSlot sampleIdMap .Method ∧
+      Option.map absTable r = Option.map absTable (mappingSlot sampleIdMap .Method) :=
+  uri_mapping_table_refines sampleIdMap .Method
+
 theorem uri_mapping_with_table_w :
     ∃ r, mapping.UriMapping.impl.with_table sampleIdMap sampleEmptyTable = ok r ∧
       core.result.Result.casesOn (motive := fun _ => Prop) r
         (fun m' =>
-          mappingSlot sampleIdMap sampleEmptyTable.field = none ∧ m' = installAt sampleIdMap sampleEmptyTable.field sampleEmptyTable ∧ MappingWf m' ∧
+          mappingSlot sampleIdMap sampleEmptyTable.field = none ∧
+          m' = installAt sampleIdMap sampleEmptyTable.field sampleEmptyTable ∧
+          MappingWf m' ∧
           ∀ inv x, absMapField m' sampleEmptyTable.field inv x = SomeIp.translate (absTable sampleEmptyTable) inv x)
         (fun e => (mappingSlot sampleIdMap sampleEmptyTable.field).isSome = true ∧ e = .DuplicateField sampleEmptyTable.field) :=
   uri_mapping_with_table_refines sampleIdMap sampleEmptyTable sampleIdMap_wf sampleEmptyTable_wf
 
 theorem deploy_for_uri_w :
-    ∃ r, mapping.UriMapping.impl.deploy_for_uri sampleIdMap sampleUri = ok r ∧
-      core.result.Result.casesOn (motive := fun _ => Prop) r
-        (fun m' =>
-          true = true ∧ true = true ∧
-          ((1 ≤ sampleUri.resource_field.val ∧ sampleUri.resource_field.val ≤ 32767) ∨
-           (32768 ≤ sampleUri.resource_field.val ∧ sampleUri.resource_field.val ≤ 65534)) ∧
-          MappingWf m' ∧
-          (∀ field, SlotDeployed (uriContract sampleUri) (mappingSlot sampleIdMap field) (mappingSlot m' field)) ∧
-          (if (uriContract sampleUri).kind == .request then m'.event = sampleIdMap.event else m'.method = sampleIdMap.method) ∧
-          (∀ field inv x,
-            absMapField m' field inv x =
-              Option.casesOn (motive := fun _ => Option Nat) (mappingSlot sampleIdMap field)
-                (Option.guard (SomeIp.wireDomain (absField field)) x)
-                (fun t => SomeIp.translate (SomeIp.deployed (uriContract sampleUri) (absTable t)) inv x)))
-        (fun e =>
-          ((true = false ∨ true = false) ∧ e = .NonConcreteUri) ∨
-          (true = true ∧ true = true ∧
-           ¬ (1 ≤ sampleUri.resource_field.val ∧ sampleUri.resource_field.val ≤ 32767) ∧
-           ¬ (32768 ≤ sampleUri.resource_field.val ∧ sampleUri.resource_field.val ≤ 65534) ∧
-           e = .InvalidResource sampleUri.resource_field) ∨
-          (true = true ∧ true = true ∧
-           ((1 ≤ sampleUri.resource_field.val ∧ sampleUri.resource_field.val ≤ 32767) ∨
-            (32768 ≤ sampleUri.resource_field.val ∧ sampleUri.resource_field.val ≤ 65534)) ∧
-           FirstDeploymentRefusal (uriContract sampleUri) sampleIdMap e)) :=
-  deploy_for_uri_refines sampleIdMap sampleUri sampleIdMap_wf true true sampleUri_valid sampleUri_concrete
+    ∃ m', mapping.UriMapping.impl.deploy_for_uri sampleIdMap sampleUri = ok (.Ok m') ∧
+      MappingWf m' ∧
+      (∀ field, SlotDeployed (uriContract sampleUri) (mappingSlot sampleIdMap field) (mappingSlot m' field)) ∧
+      (∀ field inv x,
+        absMapField m' field inv x =
+          Option.casesOn (motive := fun _ => Option Nat) (mappingSlot sampleIdMap field)
+            (Option.guard (SomeIp.wireDomain (absField field)) x)
+            (fun t => SomeIp.translate (SomeIp.deployed (uriContract sampleUri) (absTable t)) inv x)) := by
+  obtain ⟨r, hr, hspec⟩ :=
+    deploy_for_uri_refines sampleIdMap sampleUri sampleIdMap_wf true true sampleUri_valid sampleUri_concrete
+  cases r with
+  | Ok m' =>
+    exact ⟨m', hr, hspec.2.2.2.1, hspec.2.2.2.2.1, hspec.2.2.2.2.2.2⟩
+  | Err e =>
+    rcases hspec with ⟨hbad, _⟩ | ⟨_, _, hnot1, _, _⟩ | ⟨_, _, _, href⟩
+    · rcases hbad with h | h <;> cases h
+    · exact absurd ⟨by decide, by decide⟩ hnot1
+    · rcases href with hs | ⟨_, hi | ⟨_, hm | ⟨_, he⟩⟩⟩
+      · obtain ⟨_, _, hnone, _⟩ := hs; cases hnone
+      · obtain ⟨_, _, hnone, _⟩ := hi; cases hnone
+      · obtain ⟨_, _, hnone, _⟩ := hm; cases hnone
+      · obtain ⟨_, _, hnone, _⟩ := he; cases hnone
 
-/- Regression checks use the public result predicates to eliminate the wrong branches.
-   The old installation statement admitted a duplicate on a vacant slot and lost the
-   unrelated method table on success. -/
 private def sampleMethodMap : mapping.UriMapping 4#usize :=
   { sampleIdMap with method := some sampleEmptyTable }
 
@@ -570,8 +884,7 @@ theorem collision_excludes_success (out : Option (table.IdentifierTable 2#usize)
   rw [show absField collidingEvent.field = .event from rfl, hexact] at hconf
   cases hconf
 
-/-- With only Event installed, the nested refusal must report Event's collision.
-    A fabricated Major capacity refusal cannot be blamed on the same URI. -/
+/-- With only Event installed, the nested refusal must report Event's collision. -/
 theorem deployment_excludes_swapped_cause :
     let c := uriDeployContract 1 1 0 33860 false
     let m : mapping.UriMapping 2#usize :=
@@ -612,89 +925,63 @@ theorem map_to_wire_w :
     ∃ r, mapping.UriMapping.impl.map_to_wire sampleIdMap .Method 32767#u16 = ok r ∧
       (match r with
        | .Ok w =>
-         (match (match ids.IdentifierField.Method with
-                 | .Service => sampleIdMap.service | .InstanceId => sampleIdMap.instance
-                 | .Major => sampleIdMap.major | .Method => sampleIdMap.method
-                 | .Event => sampleIdMap.event) with
-          | none => Option.guard (SomeIp.wireDomain (absField .Method)) (32767#u16).val
-          | some t => SomeIp.translate (absTable t) false (32767#u16).val) = some w.val
+         Option.guard (SomeIp.wireDomain (absField .Method)) (32767#u16).val = some w.val
        | .Err _ =>
-         (match (match ids.IdentifierField.Method with
-                 | .Service => sampleIdMap.service | .InstanceId => sampleIdMap.instance
-                 | .Major => sampleIdMap.major | .Method => sampleIdMap.method
-                 | .Event => sampleIdMap.event) with
-          | none => Option.guard (SomeIp.wireDomain (absField .Method)) (32767#u16).val
-          | some t => SomeIp.translate (absTable t) false (32767#u16).val) = none) :=
+         Option.guard (SomeIp.wireDomain (absField .Method)) (32767#u16).val = none) :=
   map_to_wire_refines sampleIdMap .Method 32767#u16 sampleIdMap_wf
 
-theorem map_from_wire_w :
-    ∃ r, mapping.UriMapping.impl.map_from_wire sampleIdMap .Method 32767#u16 = ok r ∧
+theorem map_to_source_w :
+    ∃ r, mapping.UriMapping.impl.map_to_source sampleIdMap .Method 32767#u16 = ok r ∧
       (match r with
        | .Ok s =>
-         (match (match ids.IdentifierField.Method with
-                 | .Service => sampleIdMap.service | .InstanceId => sampleIdMap.instance
-                 | .Major => sampleIdMap.major | .Method => sampleIdMap.method
-                 | .Event => sampleIdMap.event) with
-          | none => Option.guard (SomeIp.wireDomain (absField .Method)) (32767#u16).val
-          | some t => SomeIp.translate (absTable t) true (32767#u16).val) = some s.val
+         Option.guard (SomeIp.wireDomain (absField .Method)) (32767#u16).val = some s.val
        | .Err _ =>
-         (match (match ids.IdentifierField.Method with
-                 | .Service => sampleIdMap.service | .InstanceId => sampleIdMap.instance
-                 | .Major => sampleIdMap.major | .Method => sampleIdMap.method
-                 | .Event => sampleIdMap.event) with
-          | none => Option.guard (SomeIp.wireDomain (absField .Method)) (32767#u16).val
-          | some t => SomeIp.translate (absTable t) true (32767#u16).val) = none) :=
-  map_from_wire_refines sampleIdMap .Method 32767#u16 sampleIdMap_wf
+         Option.guard (SomeIp.wireDomain (absField .Method)) (32767#u16).val = none) :=
+  map_to_source_refines sampleIdMap .Method 32767#u16 sampleIdMap_wf
 
 theorem to_image_w :
-    ∃ r, mapping.UriMapping.impl.to_image sampleIdMap sampleUri = ok r ∧
-      let svc := sampleUri.entity_field.packed.val % 65536
-      let inst := sampleUri.entity_field.packed.val / 65536
-      let maj := sampleUri.major_field.val
-      let res := sampleUri.resource_field.val
-      match r with
-      | .Ok img =>
-        true = true ∧ true = true ∧
-        ServiceImageWf img ∧
-        absToImage sampleIdMap svc inst maj res = some (absImage img : SomeIp.Image) ∧
-        absMapField sampleIdMap .Service false svc = some (absImage img).service.toNat ∧
-        absMapField sampleIdMap .InstanceId false inst = some (absImage img).instanceId.toNat ∧
-        absMapField sampleIdMap .Major false maj = some (absImage img).major.toNat ∧
-        ((1 ≤ res ∧ res ≤ 32767 ∧
-            absMapField sampleIdMap .Method false res = some (absImage img).resource.toNat ∧
-            SomeIp.wireDomain .method (absImage img).resource.toNat = true) ∨
-         (32768 ≤ res ∧ res ≤ 65534 ∧
-            absMapField sampleIdMap .Event false res = some (absImage img).resource.toNat ∧
-            SomeIp.wireDomain .event (absImage img).resource.toNat = true))
-      | .Err _ =>
-        true = false ∨ true = false ∨ absToImage sampleIdMap svc inst maj res = none :=
-  to_image_refines sampleIdMap sampleUri sampleIdMap_wf true true sampleUri_valid sampleUri_concrete
+    ∃ img, mapping.UriMapping.impl.to_image sampleIdMap sampleUri = ok (.Ok img) ∧
+      ServiceImageWf img ∧
+      absToImage sampleIdMap
+        (sampleUri.entity_field.packed.val % 65536)
+        (sampleUri.entity_field.packed.val / 65536)
+        sampleUri.major_field.val
+        sampleUri.resource_field.val = some (absImage img : SomeIp.Image) := by
+  obtain ⟨r, hr, hspec⟩ :=
+    to_image_refines sampleIdMap sampleUri sampleIdMap_wf true true sampleUri_valid sampleUri_concrete
+  cases r with
+  | Ok img => exact ⟨img, hr, hspec.2.2.1, hspec.2.2.2.1⟩
+  | Err _ =>
+    rcases hspec with h | h | hnone
+    · cases h
+    · cases h
+    · have hsome : absToImage sampleIdMap
+          (sampleUri.entity_field.packed.val % 65536)
+          (sampleUri.entity_field.packed.val / 65536)
+          sampleUri.major_field.val
+          sampleUri.resource_field.val =
+          some { service := 1, instanceId := 1, major := 1, resource := 1 } := by decide
+      rw [hsome] at hnone
+      cases hnone
 
 theorem to_uri_w :
-    ∃ r, mapping.UriMapping.impl.to_uri sampleIdMap sampleImage sampleAuth = ok r ∧
-      match r with
-      | .Ok uri =>
-        true = true ∧ false = false ∧
-        uri.authority_field = sampleAuth ∧
-        let svc := uri.entity_field.packed.val % 65536
-        let inst := uri.entity_field.packed.val / 65536
-        let maj := uri.major_field.val
-        let res := uri.resource_field.val
-        absToUri sampleIdMap sampleImage = some (svc, inst, maj, res) ∧
-        SomeIp.sourceDomain .service svc = true ∧
-        SomeIp.sourceDomain .instanceId inst = true ∧
-        SomeIp.sourceDomain .major maj = true ∧
-        absMapField sampleIdMap .Service true sampleImage.service.raw.val = some svc ∧
-        absMapField sampleIdMap .InstanceId true sampleImage.instance.raw.val = some inst ∧
-        absMapField sampleIdMap .Major true sampleImage.major.raw.val = some maj ∧
-        ((0 < sampleImage.resource.raw.val ∧ sampleImage.resource.raw.val < 32768 ∧
-            absMapField sampleIdMap .Method true sampleImage.resource.raw.val = some res ∧
-            SomeIp.sourceDomain .method res = true) ∨
-         (32768 ≤ sampleImage.resource.raw.val ∧ sampleImage.resource.raw.val < 65535 ∧
-            absMapField sampleIdMap .Event true sampleImage.resource.raw.val = some res ∧
-            SomeIp.sourceDomain .event res = true))
-      | .Err _ =>
-        true = false ∨ false = true ∨ absToUri sampleIdMap sampleImage = none :=
-  to_uri_refines sampleIdMap sampleImage sampleAuth sampleIdMap_wf true false sampleAuth_valid sampleAuth_not_wild
+    ∃ uri, mapping.UriMapping.impl.to_uri sampleIdMap sampleImage sampleAuth = ok (.Ok uri) ∧
+      uri.authority_field = sampleAuth ∧
+      absToUri sampleIdMap sampleImage =
+        some (uri.entity_field.packed.val % 65536,
+              uri.entity_field.packed.val / 65536,
+              uri.major_field.val,
+              uri.resource_field.val) := by
+  obtain ⟨r, hr, hspec⟩ :=
+    to_uri_refines sampleIdMap sampleImage sampleAuth sampleIdMap_wf true false sampleAuth_valid sampleAuth_not_wild
+  cases r with
+  | Ok uri => exact ⟨uri, hr, hspec.2.2.1, hspec.2.2.2.1⟩
+  | Err _ =>
+    rcases hspec with h | h | hnone
+    · cases h
+    · cases h
+    · have hsome : absToUri sampleIdMap sampleImage = some (1, 1, 1, 1) := by decide
+      rw [hsome] at hnone
+      cases hnone
 
 end UpTransportSomeipCoreProofs.Witness

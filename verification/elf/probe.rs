@@ -101,7 +101,8 @@ fn audit_table(
                     ^ u64::from(deployed.is_empty());
                 acc ^= deployed.rows().len() as u64;
                 acc ^= u64::from(deployed.to_wire(probe_val).unwrap_or(0));
-                acc ^= u64::from(deployed.from_wire(probe_val).unwrap_or(0));
+                acc ^= u64::from(deployed.to_source(probe_val).unwrap_or(0));
+                acc ^= u64::from(deployed == deployed);
             }
             Err(e) => {
                 acc ^= e.refusal_code().code().to_i32() as u64;
@@ -291,7 +292,7 @@ fn audit_header_and_cookie(payload: &[u8], out: &mut [u8], wire_in: &[u8]) -> u6
 }
 
 /// Harness audit entry point; scalar `black_box` observations keep every C2 path live.
-pub fn uvh_audit_entry() {
+pub fn up_audit_entry() {
     let mut acc = audit_ids(black_box(0x1234), black_box(1), black_box(42));
     let direct = [0x0001u16, 0x0002];
     let exc = [(0x7FFFu16, 0x0003u16)];

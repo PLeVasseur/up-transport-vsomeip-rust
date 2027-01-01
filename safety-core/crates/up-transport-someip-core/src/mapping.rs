@@ -64,10 +64,11 @@ impl ServiceImage {
                 value: instance.get(),
             });
         }
-        if !is_wire_valid(IdentifierField::Major, major.get() as u16) {
+        let major_u16 = u16::from_be_bytes([0, major.get()]);
+        if !is_wire_valid(IdentifierField::Major, major_u16) {
             return Err(MappingError::NoWireImage {
                 field: IdentifierField::Major,
-                value: major.get() as u16,
+                value: major_u16,
             });
         }
         let res_field = match resource.kind() {
@@ -154,7 +155,7 @@ impl RouteKey {
             None => {
                 return Err(MappingError::NoWireImage {
                     field: IdentifierField::Major,
-                    value: major as u16,
+                    value: u16::from_be_bytes([0, major]),
                 });
             }
         };
@@ -195,7 +196,7 @@ impl RouteKey {
             None => {
                 return Err(MappingError::NoWireImage {
                     field: IdentifierField::Major,
-                    value: major as u16,
+                    value: u16::from_be_bytes([0, major]),
                 });
             }
         };
@@ -233,10 +234,11 @@ impl RouteKey {
                 value: service.get(),
             });
         }
-        if !is_wire_valid(IdentifierField::Major, major.get() as u16) {
+        let major_u16 = u16::from_be_bytes([0, major.get()]);
+        if !is_wire_valid(IdentifierField::Major, major_u16) {
             return Err(MappingError::NoWireImage {
                 field: IdentifierField::Major,
-                value: major.get() as u16,
+                value: major_u16,
             });
         }
         let res_field = match resource.kind() {
@@ -415,7 +417,7 @@ impl<const N: usize> UriMapping<N> {
             Ok(slot) => slot,
             Err(err) => return Err(err),
         };
-        let major = match deploy_slot(major, uri.uentity_major_version() as u16) {
+        let major = match deploy_slot(major, u16::from(uri.uentity_major_version())) {
             Ok(slot) => slot,
             Err(err) => return Err(err),
         };
@@ -482,9 +484,9 @@ impl<const N: usize> UriMapping<N> {
     }
 
     #[inline(always)]
-    fn map_from_wire(&self, field: IdentifierField, value: u16) -> Result<u16, MappingError> {
+    fn map_to_source(&self, field: IdentifierField, value: u16) -> Result<u16, MappingError> {
         match self.table(field) {
-            Some(tbl) => match tbl.from_wire(value) {
+            Some(tbl) => match tbl.to_source(value) {
                 Some(source) => Ok(source),
                 None => Err(MappingError::UnmappedWire { field, value }),
             },
@@ -533,11 +535,13 @@ impl<const N: usize> UriMapping<N> {
                 Ok(v) => v,
                 Err(e) => return Err(e),
             };
-        let maj_wire =
-            match self.map_to_wire(IdentifierField::Major, uri.uentity_major_version() as u16) {
-                Ok(v) => v,
-                Err(e) => return Err(e),
-            };
+        let maj_wire = match self.map_to_wire(
+            IdentifierField::Major,
+            u16::from(uri.uentity_major_version()),
+        ) {
+            Ok(v) => v,
+            Err(e) => return Err(e),
+        };
         let res_wire = match self.map_to_wire(res_field, raw_res) {
             Ok(v) => v,
             Err(e) => return Err(e),
@@ -561,13 +565,14 @@ impl<const N: usize> UriMapping<N> {
                 });
             }
         };
-        if maj_wire > 0x00FE {
+        let [maj_hi, maj_lo] = maj_wire.to_be_bytes();
+        if maj_hi != 0 || maj_lo > 0xFE {
             return Err(MappingError::NoWireImage {
                 field: IdentifierField::Major,
                 value: maj_wire,
             });
         }
-        let maj = match InterfaceVersion::try_new(maj_wire as u8) {
+        let maj = match InterfaceVersion::try_new(maj_lo) {
             Some(v) => v,
             None => {
                 return Err(MappingError::NoWireImage {
@@ -639,25 +644,27 @@ impl<const N: usize> UriMapping<N> {
             return Err(MappingError::InvalidResource(raw_res));
         };
 
-        let svc_src = match self.map_from_wire(IdentifierField::Service, image.service().get()) {
+        let svc_src = match self.map_to_source(IdentifierField::Service, image.service().get()) {
             Ok(v) => v,
             Err(e) => return Err(e),
         };
-        let inst_src = match self.map_from_wire(IdentifierField::InstanceId, image.instance().get())
+        let inst_src = match self.map_to_source(IdentifierField::InstanceId, image.instance().get())
         {
             Ok(v) => v,
             Err(e) => return Err(e),
         };
-        let maj_src = match self.map_from_wire(IdentifierField::Major, image.major().get() as u16) {
-            Ok(v) => v,
-            Err(e) => return Err(e),
-        };
-        let res_src = match self.map_from_wire(res_field, raw_res) {
+        let maj_src =
+            match self.map_to_source(IdentifierField::Major, u16::from(image.major().get())) {
+                Ok(v) => v,
+                Err(e) => return Err(e),
+            };
+        let res_src = match self.map_to_source(res_field, raw_res) {
             Ok(v) => v,
             Err(e) => return Err(e),
         };
 
-        if maj_src > 0x00FE {
+        let [maj_hi, maj_lo] = maj_src.to_be_bytes();
+        if maj_hi != 0 || maj_lo > 0xFE {
             return Err(MappingError::NoWireImage {
                 field: IdentifierField::Major,
                 value: maj_src,
@@ -667,7 +674,7 @@ impl<const N: usize> UriMapping<N> {
         match UUri::new(
             authority.clone(),
             EntityId::from_parts(svc_src, inst_src),
-            maj_src as u8,
+            maj_lo,
             res_src,
         ) {
             Ok(uri) => Ok(uri),

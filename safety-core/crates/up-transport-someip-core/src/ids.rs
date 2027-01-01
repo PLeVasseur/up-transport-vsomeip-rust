@@ -6,8 +6,8 @@
 ///
 /// Identifier fields remain disjoint even when numeric values coincide.
 #[must_use]
-#[derive(Copy, Clone)]
-#[cfg_attr(not(charon), derive(Debug, PartialEq, Eq, Hash))]
+#[derive(Copy, Clone, PartialEq, Eq)]
+#[cfg_attr(not(charon), derive(Debug, Hash))]
 pub enum IdentifierField {
     /// SOME/IP Service ID / `UUri` entity type ID.
     Service,
@@ -168,7 +168,7 @@ impl InterfaceVersion {
     /// Construct an interface version in `0..=0xFE`.
     #[must_use]
     pub const fn try_new(value: u8) -> Option<Self> {
-        if is_wire_valid(IdentifierField::Major, value as u16) {
+        if is_wire_valid(IdentifierField::Major, u16::from_be_bytes([0, value])) {
             Some(Self { raw: value })
         } else {
             None

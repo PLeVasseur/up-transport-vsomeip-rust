@@ -9,7 +9,8 @@ Refines:
 - `table::collect_table_faults` against `UPProtocol.Transport.SomeIp.tableFaults`
 - `table::IdentifierTable::try_from_parts` against `UPProtocol.Transport.SomeIp.Table.rows`
   and `UPProtocol.Transport.SomeIp.conflict`
-- `table::IdentifierTable::to_wire` and `from_wire` against `UPProtocol.Transport.SomeIp.translate`
+- `table::IdentifierTable::to_wire` and `to_source` against `UPProtocol.Transport.SomeIp.translate`
+- `table::IdentifierRow::eq`, `table::IdentifierTable::{len, is_empty, field, eq}` against `absRow`/`absTable`
 -/
 
 open Aeneas Aeneas.Std Result
@@ -155,12 +156,12 @@ private theorem to_wire_loop_spec (source : U16) (active : Slice table.Identifie
       rw [hnil]; rfl
   · exact ⟨hidx, rfl⟩
 
-/-- Inverse scan `from_wire_loop` matches `(rows.map Prod.swap).lookup`. -/
-private theorem from_wire_loop_spec (wire : U16) (active : Slice table.IdentifierRow) (idx : Usize)
+/-- Inverse scan `to_source_loop` matches `(rows.map Prod.swap).lookup`. -/
+private theorem to_source_loop_spec (wire : U16) (active : Slice table.IdentifierRow) (idx : Usize)
     (hidx : idx.val ≤ active.length) :
-    table.IdentifierTable.impl.from_wire_loop wire active idx ⦃ res =>
+    table.IdentifierTable.impl.to_source_loop wire active idx ⦃ res =>
       res.map (·.val) = (((active.val.drop idx.val).map absRow).map Prod.swap).lookup wire.val ⦄ := by
-  unfold table.IdentifierTable.impl.from_wire_loop
+  unfold table.IdentifierTable.impl.to_source_loop
   let inv : Usize → Prop := fun k =>
     k.val ≤ active.length ∧
     (((active.val.drop k.val).map absRow).map Prod.swap).lookup wire.val =
@@ -170,10 +171,10 @@ private theorem from_wire_loop_spec (wire : U16) (active : Slice table.Identifie
     (inv := inv)
     (post := fun res =>
       res.map (·.val) = (((active.val.drop idx.val).map absRow).map Prod.swap).lookup wire.val)
-    (body := fun k => table.IdentifierTable.impl.from_wire_loop.body wire active k)
+    (body := fun k => table.IdentifierTable.impl.to_source_loop.body wire active k)
     (x := idx)
   · intro k ⟨hk_le, hk_eq⟩
-    unfold table.IdentifierTable.impl.from_wire_loop.body
+    unfold table.IdentifierTable.impl.to_source_loop.body
     by_cases hlt : k < Slice.len active
     · have hltv : k.val < active.length := by scalar_tac
       simp only [hlt, ↓reduceIte]
@@ -221,16 +222,16 @@ theorem table_to_wire_refines {N : Usize} (t : table.IdentifierTable N) (source 
   simp only [absTable, hwf.2, Option.isNone_none, guard, Bind.bind, Pure.pure,
     Option.bind, ↓reduceIte, Bool.false_eq_true]
 
-/-- `table::IdentifierTable::from_wire` refines `UPProtocol.Transport.SomeIp.translate t true`. -/
-theorem table_from_wire_refines {N : Usize} (t : table.IdentifierTable N) (wire : U16)
+/-- `table::IdentifierTable::to_source` refines `UPProtocol.Transport.SomeIp.translate t true`. -/
+theorem table_to_source_refines {N : Usize} (t : table.IdentifierTable N) (wire : U16)
     (hwf : TableWf t) :
-    ∃ r, table.IdentifierTable.impl.from_wire t wire = ok r ∧
+    ∃ r, table.IdentifierTable.impl.to_source t wire = ok r ∧
       r.map (·.val) = SomeIp.translate (absTable t) true wire.val := by
-  unfold table.IdentifierTable.impl.from_wire
+  unfold table.IdentifierTable.impl.to_source
   obtain ⟨active, hact_ok, hact⟩ := ok_of_spec (table_rows_spec t)
   rw [hact_ok]; simp only [bind_ok]
   rw [ite_eq_left hwf.1] at hact
-  obtain ⟨res, hres_ok, hres⟩ := ok_of_spec (from_wire_loop_spec wire active 0#usize (Nat.zero_le _))
+  obtain ⟨res, hres_ok, hres⟩ := ok_of_spec (to_source_loop_spec wire active 0#usize (Nat.zero_le _))
   rw [hres_ok]
   refine ⟨res, rfl, ?_⟩
   rw [hres, hact, show (0#usize).val = 0 by rfl, List.drop_zero]
@@ -743,108 +744,107 @@ private theorem eraseDups_length_le (xs : List Nat) : xs.eraseDups.length ≤ xs
     rw [eraseDups_append_singleton]
     split <;> simp <;> omega
 
-private theorem direct_seen_before_spec (direct : Slice U16) (end_idx : Usize) (target : U16)
-    (hend : end_idx.val ≤ direct.length) :
-    table.direct_seen_before direct end_idx target ⦃ b =>
-      b = decide (target.val ∈ (direct.val.take end_idx.val).map (·.val)) ⦄ := by
-  unfold table.direct_seen_before table.direct_seen_before_loop
-  let inv : Usize → Prop := fun prev =>
-    prev.val ≤ end_idx.val ∧
-    target.val ∉ (direct.val.take prev.val).map (·.val)
+private theorem mem_eraseDups_iff (xs : List Nat) (x : Nat) :
+    x ∈ xs.eraseDups ↔ x ∈ xs := by
+  induction xs using List.reverseRecOn with
+  | nil => simp [List.eraseDups, List.eraseDupsBy, List.eraseDupsBy.loop]
+  | append_singleton xs y ih =>
+    rw [eraseDups_append_singleton]
+    by_cases hy : y ∈ xs
+    · simp only [hy, ↓reduceIte, List.mem_append, List.mem_singleton, ih]
+      constructor
+      · intro hx; exact Or.inl hx
+      · rintro (hx | rfl)
+        · exact hx
+        · exact hy
+    · simp [hy, ih]
+
+private theorem direct_in_rows_spec (rows : Slice table.IdentifierRow)
+    (start «end» : Usize) (target : U16)
+    (hstart : start.val ≤ «end».val) (hend : «end».val ≤ rows.length) :
+    table.direct_in_rows rows start «end» target ⦃ b =>
+      b = decide (target.val ∈
+        ((rows.val.take «end».val).drop start.val).map (fun r => r.source.val)) ⦄ := by
+  unfold table.direct_in_rows table.direct_in_rows_loop
+  let inv : Usize → Prop := fun k =>
+    start.val ≤ k.val ∧ k.val ≤ «end».val ∧
+    target.val ∉ ((rows.val.take k.val).drop start.val).map (fun r => r.source.val)
   apply loop.spec_decr_nat
-    (measure := fun prev => end_idx.val - prev.val)
+    (measure := fun k => «end».val - k.val)
     (inv := inv)
-    (post := fun b => b = decide (target.val ∈ (direct.val.take end_idx.val).map (·.val)))
-    (body := fun prev => table.direct_seen_before_loop.body direct end_idx target prev)
-    (x := 0#usize)
-  · intro prev ⟨hprev_le, hnot⟩
-    unfold table.direct_seen_before_loop.body
-    by_cases hlt : prev < end_idx
-    · have hltv : prev.val < end_idx.val := by scalar_tac
-      have hlt_dir : prev.val < direct.length := by omega
-      have hmax := slice_len_le_max direct
-      have hnext : (core.num.Usize.wrapping_add prev 1#usize).val = prev.val + 1 := by
+    (post := fun b =>
+      b = decide (target.val ∈
+        ((rows.val.take «end».val).drop start.val).map (fun r => r.source.val)))
+    (body := fun k => table.direct_in_rows_loop.body rows «end» target k)
+    (x := start)
+  · intro k ⟨hge_s, hk_le, hnot⟩
+    unfold table.direct_in_rows_loop.body
+    by_cases hlt : k < «end»
+    · have hltv : k.val < «end».val := by scalar_tac
+      have hlt_rows : k.val < rows.length := by omega
+      have hmax := slice_len_le_max rows
+      have hnext : (core.num.Usize.wrapping_add k 1#usize).val = k.val + 1 := by
         apply usize_wadd; scalar_tac
       simp only [hlt, ↓reduceIte]
-      obtain ⟨v, hv_ok, hv⟩ := ok_of_spec (read_u16_or_zero_spec direct prev)
-      rw [hv_ok]; simp only [bind_ok]
-      rw [dite_eq_left hlt_dir] at hv
-      by_cases heq : v = target
+      obtain ⟨row, hrow_ok, hrow⟩ := ok_of_spec (read_row_or_zero_spec rows k)
+      rw [hrow_ok]; simp only [bind_ok]
+      rw [dite_eq_left hlt_rows] at hrow
+      by_cases heq : row.source = target
       · simp only [heq, ↓reduceIte, WP.spec_ok]
-        have hmem : target.val ∈ (direct.val.take end_idx.val).map (·.val) := by
+        have hmem : target.val ∈
+            ((rows.val.take «end».val).drop start.val).map (fun r => r.source.val) := by
           rw [List.mem_map]
-          refine ⟨direct.val[prev.val]'hlt_dir, ?_, by rw [← hv, heq]⟩
-          have : (direct.val.take end_idx.val)[prev.val]'(by simp [Slice.length] at *; omega) =
-              direct.val[prev.val]'hlt_dir := List.getElem_take
-          rw [← this]
+          refine ⟨rows.val[k.val]'hlt_rows, ?_, by rw [← hrow, heq]⟩
+          have hidx_lt : k.val - start.val < ((rows.val.take «end».val).drop start.val).length := by
+            simp [Slice.length] at *; omega
+          have hget : ((rows.val.take «end».val).drop start.val)[k.val - start.val]'hidx_lt =
+              rows.val[k.val]'hlt_rows := by
+            rw [List.getElem_drop, List.getElem_take]
+            congr 1; omega
+          rw [← hget]
           exact List.getElem_mem _
         rw [decide_eq_true hmem]
       · simp only [heq, ↓reduceIte, lift, bind_ok, WP.spec_ok]
-        refine ⟨⟨by omega, ?_⟩, by omega⟩
-        rw [hnext, List.take_succ_eq_append_getElem hlt_dir, List.map_append, List.map_singleton]
+        refine ⟨⟨by omega, by omega, ?_⟩, by omega⟩
+        have hdrop_step : (rows.val.take (k.val + 1)).drop start.val =
+            (rows.val.take k.val).drop start.val ++ [rows.val[k.val]'hlt_rows] := by
+          rw [List.take_succ_eq_append_getElem hlt_rows,
+            List.drop_append_of_le_length (by simp [Slice.length] at *; omega)]
+        rw [hnext, hdrop_step, List.map_append, List.map_singleton]
         intro hmem
         simp only [List.mem_append, List.mem_singleton] at hmem
         rcases hmem with h1 | h2
         · exact hnot h1
-        · apply heq; rw [hv]; exact UScalar.eq_of_val_eq h2.symm
-    · have heq : prev.val = end_idx.val := by scalar_tac
+        · apply heq; rw [hrow]; exact UScalar.eq_of_val_eq h2.symm
+    · have heq : k.val = «end».val := by scalar_tac
       simp only [hlt, ↓reduceIte, WP.spec_ok]
       rw [← heq, decide_eq_false hnot]
-  · exact ⟨Nat.zero_le _, by simp⟩
+  · refine ⟨Nat.le_refl _, hstart, ?_⟩
+    simp
 
-private theorem count_unique_direct_spec (direct : Slice U16) :
-    table.count_unique_direct direct ⦃ u =>
-      u.val = (direct.val.map (·.val)).eraseDups.length ⦄ := by
-  unfold table.count_unique_direct table.count_unique_direct_loop
-  let inv : (Usize × Usize) → Prop := fun (unique, idx) =>
-    idx.val ≤ direct.length ∧
-    unique.val = ((direct.val.take idx.val).map (·.val)).eraseDups.length
-  apply loop.spec_decr_nat
-    (measure := fun (_, idx) => direct.length - idx.val)
-    (inv := inv)
-    (post := fun u => u.val = (direct.val.map (·.val)).eraseDups.length)
-    (body := fun (u, i) => table.count_unique_direct_loop.body direct u i)
-    (x := (0#usize, 0#usize))
-  · rintro ⟨unique, idx⟩ ⟨hidx_le, hu_eq⟩
-    unfold table.count_unique_direct_loop.body
-    by_cases hlt : idx < Slice.len direct
-    · have hltv : idx.val < direct.length := by scalar_tac
-      have hmax := slice_len_le_max direct
-      have hnext : (core.num.Usize.wrapping_add idx 1#usize).val = idx.val + 1 := by
-        apply usize_wadd; scalar_tac
-      simp only [hlt, ↓reduceIte]
-      obtain ⟨cur, hcur_ok, hcur⟩ := ok_of_spec (read_u16_or_zero_spec direct idx)
-      rw [hcur_ok]; simp only [bind_ok]
-      rw [dite_eq_left hltv] at hcur
-      obtain ⟨seen, hseen_ok, hseen⟩ := ok_of_spec (direct_seen_before_spec direct idx cur (by omega))
-      rw [hseen_ok]; simp only [bind_ok]
-      have htake_next : (direct.val.take (idx.val + 1)).map (·.val) =
-          (direct.val.take idx.val).map (·.val) ++ [cur.val] := by
-        rw [List.take_succ_eq_append_getElem hltv, List.map_append, List.map_singleton, hcur]
-      have hle_idx : unique.val ≤ idx.val := by
-        rw [hu_eq]
-        have := eraseDups_length_le ((direct.val.take idx.val).map (·.val))
-        simp [Slice.length] at *; omega
-      cases seen with
-      | true =>
-        simp only [↓reduceIte, lift, bind_ok, WP.spec_ok]
-        have hmem : cur.val ∈ (direct.val.take idx.val).map (·.val) := by
-          simpa using hseen.symm
-        refine ⟨⟨by omega, ?_⟩, by omega⟩
-        rw [hnext, htake_next, eraseDups_append_singleton, ite_eq_left hmem, hu_eq]
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, lift, bind_ok, WP.spec_ok]
-        have hnot : cur.val ∉ (direct.val.take idx.val).map (·.val) := by
-          simpa using hseen.symm
-        have hunext : (core.num.Usize.wrapping_add unique 1#usize).val = unique.val + 1 := by
-          apply usize_wadd; scalar_tac
-        refine ⟨⟨by omega, ?_⟩, by omega⟩
-        rw [hnext, hunext, htake_next, eraseDups_append_singleton, ite_eq_right hnot,
-          List.length_append, List.length_singleton, hu_eq]
-    · have heq : idx.val = direct.length := by scalar_tac
-      simp only [hlt, ↓reduceIte, WP.spec_ok]
-      rw [hu_eq, heq, List.take_length]
-  · exact ⟨Nat.zero_le _, by simp [List.eraseDups, List.eraseDupsBy, List.eraseDupsBy.loop]⟩
+private theorem eraseDups_prefix_le (xs : List Nat) (k : Nat) (hk : k ≤ xs.length) :
+    (xs.take k).eraseDups.length ≤ xs.eraseDups.length := by
+  have hstep : ∀ i, i < xs.length →
+      (xs.take i).eraseDups.length ≤ (xs.take (i + 1)).eraseDups.length := by
+    intro i hi
+    rw [List.take_succ_eq_append_getElem hi, eraseDups_append_singleton]
+    split <;> simp
+  have hchain : ∀ d, k + d ≤ xs.length →
+      (xs.take k).eraseDups.length ≤ (xs.take (k + d)).eraseDups.length := by
+    intro d
+    induction d with
+    | zero => intro _; simp
+    | succ d ih =>
+      intro hd
+      have h1 := ih (by omega)
+      have h2 := hstep (k + d) (by omega)
+      have hassoc : k + (d + 1) = (k + d) + 1 := by omega
+      rw [hassoc]
+      omega
+  have hc := hchain (xs.length - k) (by omega)
+  have hadd : k + (xs.length - k) = xs.length := by omega
+  rw [hadd, List.take_length] at hc
+  exact hc
 
 private theorem try_from_parts_loop0_spec {N : Usize} (exceptions : Slice (U16 × U16))
     (rows0 : Array table.IdentifierRow N) (hfit : exceptions.length ≤ N.val) :
@@ -912,31 +912,63 @@ private theorem try_from_parts_loop0_spec {N : Usize} (exceptions : Slice (U16 �
       exact ⟨hout_eq, hpref⟩
   · exact ⟨Nat.zero_le _, rfl, by simp⟩
 
-private theorem try_from_parts_loop1_spec {N : Usize} (direct : Slice U16)
-    (rows1 : Array table.IdentifierRow N) (out0 : Usize) (base : List (Nat × Nat))
+private theorem try_from_parts_loop1_spec {N : Usize} (field : ids.IdentifierField)
+    (direct : Slice U16) (rows1 : Array table.IdentifierRow N) (out0 : Usize)
+    (base : List (Nat × Nat))
+    (hout0_le : out0.val ≤ N.val)
     (hbase_len : base.length = out0.val)
-    (hbase : (rows1.val.take out0.val).map absRow = base)
-    (hfit : out0.val + (direct.val.map (·.val)).eraseDups.length ≤ N.val) :
-    table.IdentifierTable.impl.try_from_parts_loop1 direct rows1 out0 0#usize ⦃ res =>
-      res.2.val = out0.val + (direct.val.map (·.val)).eraseDups.length ∧
-      (res.1.val.take res.2.val).map absRow =
-        base ++ (direct.val.map (·.val)).eraseDups.map (fun x => (x, x)) ⦄ := by
+    (hbase : (rows1.val.take out0.val).map absRow = base) :
+    let specRows := base ++ (direct.val.map (·.val)).eraseDups.map (fun x => (x, x))
+    table.IdentifierTable.impl.try_from_parts_loop1 field direct rows1 out0 out0 0#usize ⦃ r =>
+      core.result.Result.casesOn (motive := fun _ => Prop) r
+        (fun tbl =>
+          specRows.length ≤ N.val ∧
+          SomeIp.conflict (absField field) specRows = none ∧
+          tbl.field = field ∧
+          TableWf tbl ∧
+          (absTable tbl).rows = specRows)
+        (fun e =>
+          error.TableError.casesOn (motive := fun _ => Prop) e
+            (fun f needed cap =>
+              f = field ∧ cap = N ∧ specRows.length > N.val ∧
+              needed.val = min Usize.max (N.val + 1))
+            (fun f first total_faults =>
+              f = field ∧ specRows.length ≤ N.val ∧
+              SomeIp.conflict (absField field) specRows = some (absFault first) ∧
+              total_faults.val = (SomeIp.tableFaults (absField field) specRows).length)) ⦄ := by
+  let specRows := base ++ (direct.val.map (·.val)).eraseDups.map (fun x => (x, x))
   unfold table.IdentifierTable.impl.try_from_parts_loop1
   let inv : (Array table.IdentifierRow N × Usize × Usize) → Prop := fun (rs, out_idx, dir_idx) =>
     dir_idx.val ≤ direct.length ∧
+    out0.val ≤ out_idx.val ∧
+    out_idx.val ≤ N.val ∧
     out_idx.val = out0.val + ((direct.val.take dir_idx.val).map (·.val)).eraseDups.length ∧
     (rs.val.take out_idx.val).map absRow =
       base ++ ((direct.val.take dir_idx.val).map (·.val)).eraseDups.map (fun x => (x, x))
   apply loop.spec_decr_nat
     (measure := fun (_, _, dir_idx) => direct.length - dir_idx.val)
     (inv := inv)
-    (post := fun res =>
-      res.2.val = out0.val + (direct.val.map (·.val)).eraseDups.length ∧
-      (res.1.val.take res.2.val).map absRow =
-        base ++ (direct.val.map (·.val)).eraseDups.map (fun x => (x, x)))
-    (body := fun (rs, o, d) => table.IdentifierTable.impl.try_from_parts_loop1.body direct rs o d)
+    (post := fun r =>
+      core.result.Result.casesOn (motive := fun _ => Prop) r
+        (fun tbl =>
+          specRows.length ≤ N.val ∧
+          SomeIp.conflict (absField field) specRows = none ∧
+          tbl.field = field ∧
+          TableWf tbl ∧
+          (absTable tbl).rows = specRows)
+        (fun e =>
+          error.TableError.casesOn (motive := fun _ => Prop) e
+            (fun f needed cap =>
+              f = field ∧ cap = N ∧ specRows.length > N.val ∧
+              needed.val = min Usize.max (N.val + 1))
+            (fun f first total_faults =>
+              f = field ∧ specRows.length ≤ N.val ∧
+              SomeIp.conflict (absField field) specRows = some (absFault first) ∧
+              total_faults.val = (SomeIp.tableFaults (absField field) specRows).length)))
+    (body := fun (rs, o, d) =>
+      table.IdentifierTable.impl.try_from_parts_loop1.body field direct out0 rs o d)
     (x := (rows1, out0, 0#usize))
-  · rintro ⟨rs, out_idx, dir_idx⟩ ⟨hdir_le, hout_eq, hpref⟩
+  · rintro ⟨rs, out_idx, dir_idx⟩ ⟨hdir_le, hout_ge, hout_le, hout_eq, hpref⟩
     unfold table.IdentifierTable.impl.try_from_parts_loop1.body
     by_cases hlt : dir_idx < Slice.len direct
     · have hltv : dir_idx.val < direct.length := by scalar_tac
@@ -945,104 +977,173 @@ private theorem try_from_parts_loop1_spec {N : Usize} (direct : Slice U16)
         apply usize_wadd; scalar_tac
       simp only [hlt, ↓reduceIte]
       obtain ⟨val, hval_ok, hval⟩ := ok_of_spec (read_u16_or_zero_spec direct dir_idx)
-      rw [hval_ok]; simp only [bind_ok]
+      rw [hval_ok]; simp only [bind_ok, lift]
       rw [dite_eq_left hltv] at hval
+      have hslice_len : (Array.to_slice rs).length = N.val := by
+        simp [Array.to_slice, Slice.length, rs.property]
       obtain ⟨seen, hseen_ok, hseen⟩ :=
-        ok_of_spec (direct_seen_before_spec direct dir_idx val (by omega))
+        ok_of_spec (direct_in_rows_spec (Array.to_slice rs) out0 out_idx val hout_ge (by omega))
       rw [hseen_ok]; simp only [bind_ok]
+      have hseen_list :
+          (((Array.to_slice rs).val.take out_idx.val).drop out0.val).map (fun r => r.source.val) =
+            ((direct.val.take dir_idx.val).map (·.val)).eraseDups := by
+        have h1 : (((Array.to_slice rs).val.take out_idx.val).drop out0.val).map (fun r => r.source.val) =
+            (((rs.val.take out_idx.val).map absRow).drop out0.val).map Prod.fst := by
+          have hval_slice : (Array.to_slice rs).val = rs.val := by simp [Array.to_slice]
+          rw [hval_slice, ← List.map_drop, List.map_map]
+          rfl
+        rw [h1, hpref, ← hbase_len, List.drop_left, List.map_map]
+        have hid : (Prod.fst ∘ fun x : Nat => (x, x)) = id := rfl
+        rw [hid, List.map_id]
+      rw [hseen_list] at hseen
       have htake_next : (direct.val.take (dir_idx.val + 1)).map (·.val) =
           (direct.val.take dir_idx.val).map (·.val) ++ [val.val] := by
         rw [List.take_succ_eq_append_getElem hltv, List.map_append, List.map_singleton, hval]
       cases seen with
       | true =>
-        simp only [↓reduceIte, lift, bind_ok, uncurry, WP.spec_ok]
-        have hmem : val.val ∈ (direct.val.take dir_idx.val).map (·.val) := by
+        simp only [↓reduceIte, WP.spec_ok]
+        have hmem_ed : val.val ∈ ((direct.val.take dir_idx.val).map (·.val)).eraseDups := by
           simpa using hseen.symm
-        refine ⟨⟨by omega, ?_, ?_⟩, by omega⟩
+        have hmem : val.val ∈ (direct.val.take dir_idx.val).map (·.val) :=
+          (mem_eraseDups_iff _ _).mp hmem_ed
+        refine ⟨⟨by omega, hout_ge, hout_le, ?_, ?_⟩, by omega⟩
         · rw [hnext_dir, htake_next, eraseDups_append_singleton, ite_eq_left hmem, hout_eq]
         · rw [hnext_dir, htake_next, eraseDups_append_singleton, ite_eq_left hmem, hpref]
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte]
-        have hnot : val.val ∉ (direct.val.take dir_idx.val).map (·.val) := by
+        have hnot_ed : val.val ∉ ((direct.val.take dir_idx.val).map (·.val)).eraseDups := by
           simpa using hseen.symm
-        have hmono : ((direct.val.take (dir_idx.val + 1)).map (·.val)).eraseDups.length ≤
-            (direct.val.map (·.val)).eraseDups.length := by
-          have hstep : ∀ k, k < direct.length →
-              ((direct.val.take k).map (·.val)).eraseDups.length ≤
-              ((direct.val.take (k + 1)).map (·.val)).eraseDups.length := by
-            intro k hk
-            rw [List.take_succ_eq_append_getElem hk, List.map_append, List.map_singleton,
-              eraseDups_append_singleton]
-            split <;> simp
-          have hchain : ∀ d, (dir_idx.val + 1) + d ≤ direct.length →
-              ((direct.val.take (dir_idx.val + 1)).map (·.val)).eraseDups.length ≤
-              ((direct.val.take ((dir_idx.val + 1) + d)).map (·.val)).eraseDups.length := by
-            intro d
-            induction d with
-            | zero => intro _; simp
-            | succ d ih =>
-              intro hd
-              have h1 := ih (by omega)
-              have h2 := hstep ((dir_idx.val + 1) + d) (by omega)
-              have hassoc : (dir_idx.val + 1) + (d + 1) = ((dir_idx.val + 1) + d) + 1 := by omega
-              rw [hassoc]
-              omega
-          have hc := hchain (direct.length - (dir_idx.val + 1)) (by omega)
-          have hadd : (dir_idx.val + 1) + (direct.length - (dir_idx.val + 1)) = direct.length := by omega
-          rw [hadd, List.take_length] at hc
-          exact hc
-        have hlen_step : ((direct.val.take (dir_idx.val + 1)).map (·.val)).eraseDups.length =
-            ((direct.val.take dir_idx.val).map (·.val)).eraseDups.length + 1 := by
-          rw [htake_next, eraseDups_append_singleton, ite_eq_right hnot, List.length_append, List.length_singleton]
-        have hout_lt_N : out_idx.val < N.val := by omega
-        have hN_le_max : N.val ≤ Usize.max := by scalar_tac
-        have hnext_out : (core.num.Usize.wrapping_add out_idx 1#usize).val = out_idx.val + 1 := by
-          apply usize_wadd; scalar_tac
-        obtain ⟨⟨_, rs2⟩, hrs2_ok, _, hrs2⟩ :=
-          ok_of_spec (write_row_array_spec rs out_idx { source := val, wire := val })
-        rw [hrs2_ok]; simp only [bind_ok, lift, uncurry, WP.spec_ok]
-        rw [ite_eq_left hout_lt_N] at hrs2
-        refine ⟨⟨by omega, ?_, ?_⟩, by omega⟩
-        · rw [hnext_dir, hnext_out, hlen_step, hout_eq]; omega
-        · rw [hnext_dir, hnext_out, htake_next, eraseDups_append_singleton, ite_eq_right hnot,
-            List.map_append, List.map_singleton, ← List.append_assoc]
-          have hlen_rs2 : rs2.val.length = N.val := rs2.property
-          apply List.ext_getElem
-          · simp only [List.length_map, List.length_take, List.length_append, List.length_singleton,
-              hlen_rs2, hbase_len]
+        have hnot : val.val ∉ (direct.val.take dir_idx.val).map (·.val) :=
+          fun h => hnot_ed ((mem_eraseDups_iff _ _).mpr h)
+        by_cases hcap : out_idx >= N
+        · have hout_eq_N : out_idx.val = N.val := by scalar_tac
+          simp only [hcap, ↓reduceIte, WP.spec_ok]
+          have hstep_len : ((direct.val.take (dir_idx.val + 1)).map (·.val)).eraseDups.length =
+              ((direct.val.take dir_idx.val).map (·.val)).eraseDups.length + 1 := by
+            rw [htake_next, eraseDups_append_singleton, ite_eq_right hnot,
+              List.length_append, List.length_singleton]
+          have hmono := eraseDups_prefix_le (direct.val.map (·.val)) (dir_idx.val + 1)
+            (by simp [Slice.length] at *; omega)
+          rw [← List.map_take] at hmono
+          have hspec_gt : specRows.length > N.val := by
+            simp only [specRows, List.length_append, List.length_map, hbase_len]
             omega
-          · intro k hk1 hk2
-            simp only [List.getElem_map, List.getElem_take]
-            by_cases hk : k = out_idx.val
-            · subst hk
-              have hleft_len : (base ++ ((direct.val.take dir_idx.val).map (·.val)).eraseDups.map
-                  (fun x => (x, x))).length = out_idx.val := by
-                simp [hbase_len, hout_eq]
-              simp only [hrs2, List.getElem_set_self, List.getElem_append_right (by omega :
-                (base ++ ((direct.val.take dir_idx.val).map (·.val)).eraseDups.map (fun x => (x, x))).length ≤ out_idx.val),
-                hleft_len, Nat.sub_self, List.getElem_singleton, absRow]
-            · have hkl : k < out_idx.val := by simp [hlen_rs2] at hk1; omega
-              have hleft_len : (base ++ ((direct.val.take dir_idx.val).map (·.val)).eraseDups.map
-                  (fun x => (x, x))).length = out_idx.val := by
-                simp [hbase_len, hout_eq]
-              have heq := congrArg (fun l => l[k]?) hpref
-              simp only [List.getElem?_map, List.getElem?_take_of_lt hkl,
-                List.getElem?_eq_getElem (by rw [rs.property]; omega : k < rs.val.length),
-                List.getElem?_eq_getElem (by omega : k < (base ++ ((direct.val.take dir_idx.val).map (·.val)).eraseDups.map (fun x => (x, x))).length),
-                Option.map_some, Option.some.injEq] at heq
-              simp only [hrs2, List.getElem_set_ne (Ne.symm hk),
-                List.getElem_append_left (by omega : k < (base ++ ((direct.val.take dir_idx.val).map (·.val)).eraseDups.map (fun x => (x, x))).length)]
-              exact heq
+          refine ⟨trivial, trivial, hspec_gt, ?_⟩
+          rw [usize_sadd_val]
+          rfl
+        · have hout_lt_N : out_idx.val < N.val := by scalar_tac
+          have hN_le_max : N.val ≤ Usize.max := by scalar_tac
+          have hnext_out : (core.num.Usize.wrapping_add out_idx 1#usize).val = out_idx.val + 1 := by
+            apply usize_wadd; scalar_tac
+          have hlen_step : ((direct.val.take (dir_idx.val + 1)).map (·.val)).eraseDups.length =
+              ((direct.val.take dir_idx.val).map (·.val)).eraseDups.length + 1 := by
+            rw [htake_next, eraseDups_append_singleton, ite_eq_right hnot,
+              List.length_append, List.length_singleton]
+          simp only [hcap, ↓reduceIte]
+          obtain ⟨⟨_, rs2⟩, hrs2_ok, _, hrs2⟩ :=
+            ok_of_spec (write_row_array_spec rs out_idx { source := val, wire := val })
+          rw [hrs2_ok]; simp only [bind_ok, uncurry, WP.spec_ok]
+          rw [ite_eq_left hout_lt_N] at hrs2
+          refine ⟨⟨by omega, by omega, by omega, ?_, ?_⟩, by omega⟩
+          · rw [hnext_dir, hnext_out, hlen_step, hout_eq]; omega
+          · rw [hnext_dir, hnext_out, htake_next, eraseDups_append_singleton, ite_eq_right hnot,
+              List.map_append, List.map_singleton, ← List.append_assoc]
+            have hlen_rs2 : rs2.val.length = N.val := rs2.property
+            apply List.ext_getElem
+            · simp only [List.length_map, List.length_take, List.length_append, List.length_singleton,
+                hlen_rs2, hbase_len]
+              omega
+            · intro k hk1 hk2
+              simp only [List.getElem_map, List.getElem_take]
+              by_cases hk : k = out_idx.val
+              · subst hk
+                have hleft_len : (base ++ ((direct.val.take dir_idx.val).map (·.val)).eraseDups.map
+                    (fun x => (x, x))).length = out_idx.val := by
+                  simp [hbase_len, hout_eq]
+                simp only [hrs2, List.getElem_set_self, List.getElem_append_right (by omega :
+                  (base ++ ((direct.val.take dir_idx.val).map (·.val)).eraseDups.map (fun x => (x, x))).length ≤ out_idx.val),
+                  hleft_len, Nat.sub_self, List.getElem_singleton, absRow]
+              · have hkl : k < out_idx.val := by simp [hlen_rs2] at hk1; omega
+                have hleft_len : (base ++ ((direct.val.take dir_idx.val).map (·.val)).eraseDups.map
+                    (fun x => (x, x))).length = out_idx.val := by
+                  simp [hbase_len, hout_eq]
+                have heq := congrArg (fun l => l[k]?) hpref
+                simp only [List.getElem?_map, List.getElem?_take_of_lt hkl,
+                  List.getElem?_eq_getElem (by rw [rs.property]; omega : k < rs.val.length),
+                  List.getElem?_eq_getElem (by omega : k < (base ++ ((direct.val.take dir_idx.val).map (·.val)).eraseDups.map (fun x => (x, x))).length),
+                  Option.map_some, Option.some.injEq] at heq
+                simp only [hrs2, List.getElem_set_ne (Ne.symm hk),
+                  List.getElem_append_left (by omega : k < (base ++ ((direct.val.take dir_idx.val).map (·.val)).eraseDups.map (fun x => (x, x))).length)]
+                exact heq
     · have heq : dir_idx.val = direct.length := by scalar_tac
-      simp only [hlt, ↓reduceIte, WP.spec_ok]
+      simp only [hlt, ↓reduceIte, lift, bind_ok, uncurry]
       rw [heq, List.take_length] at hout_eq hpref
-      exact ⟨hout_eq, hpref⟩
-  · exact ⟨Nat.zero_le _, by simp [List.eraseDups, List.eraseDupsBy, List.eraseDupsBy.loop],
+      have hspec_len : specRows.length = out_idx.val := by
+        simp [specRows, hbase_len, hout_eq]
+      obtain ⟨⟨summary, s2⟩, hcf_ok, hs2_len, hw_le, hw_eq, ht_eq, hbf⟩ :=
+        ok_of_spec (collect_table_faults_prefix_spec field (Array.to_slice rs) out_idx
+          (Array.to_slice_mut (Array.repeat 1#usize { first := table.IdentifierRow.impl.ZERO, second := none })).1)
+      rw [hcf_ok]; simp only [bind_ok, uncurry]
+      have hout_le_sl : out_idx.val ≤ (Array.to_slice rs).length := by
+        simp [Array.to_slice, Slice.length, rs.property]; exact hout_le
+      have hmin_eq : min out_idx.val (Array.to_slice rs).length = out_idx.val :=
+        Nat.min_eq_left hout_le_sl
+      have hrows_eq : ((Array.to_slice rs).val.take (min out_idx.val (Array.to_slice rs).length)).map absRow =
+          specRows := by
+        rw [hmin_eq]
+        simpa [Array.to_slice, specRows] using hpref
+      rw [hrows_eq] at hw_eq ht_eq hbf
+      have hs2_len1 : s2.length = 1 := by
+        simpa [Array.to_slice_mut, Array.to_slice, Slice.length, Array.repeat] using hs2_len
+      by_cases hfaults : summary.total > 0#u128
+      · simp only [hfaults, ↓reduceIte]
+        obtain ⟨first_fault, hff_ok, hff⟩ :=
+          ok_of_spec (read_fault_or_zero_spec
+            (Array.to_slice ((Array.to_slice_mut
+              (Array.repeat 1#usize { first := table.IdentifierRow.impl.ZERO, second := none })).2 s2)) 0#usize)
+        rw [hff_ok]; simp only [bind_ok, WP.spec_ok]
+        have htot_pos : 0 < (SomeIp.tableFaults (absField field) specRows).length := by
+          have : summary.total.val > 0 := by scalar_tac
+          omega
+        have hwr1 : summary.written.val = 1 := by omega
+        have h0_lt : (0#usize).val < (Array.to_slice ((Array.to_slice_mut
+            (Array.repeat 1#usize { first := table.IdentifierRow.impl.ZERO, second := none })).2 s2)).length := by
+          simp [Array.to_slice, Slice.length, Array.to_slice_mut, hs2_len1]
+        rw [dite_eq_left h0_lt] at hff
+        have hs2_val : s2.val.length = 1 := hs2_len1
+        have hff_eq : first_fault = s2.val[0]'(by omega) := by
+          simpa [Array.to_slice, Array.to_slice_mut, Array.from_slice, hs2_val] using hff
+        cases hfl : SomeIp.tableFaults (absField field) specRows with
+        | nil => rw [hfl] at htot_pos; simp at htot_pos
+        | cons f0 fs =>
+          rw [hfl, hwr1, hs2_len1] at hbf
+          have heq0 := congrArg (fun l => l[0]?) hbf
+          simp only [List.getElem?_map, List.getElem?_take_of_lt (by decide : 0 < 1),
+            List.getElem?_eq_getElem (by omega : 0 < s2.val.length),
+            List.take_succ_cons, List.take_zero, List.getElem?_cons_zero,
+            Option.map_some, Option.some.injEq] at heq0
+          refine ⟨trivial, by omega, ?_, ?_⟩
+          · unfold SomeIp.conflict
+            rw [hfl, List.head?_cons, hff_eq, heq0]
+          · simpa [hfl] using ht_eq
+      · simp only [hfaults, ↓reduceIte, WP.spec_ok]
+        have htot0 : (SomeIp.tableFaults (absField field) specRows).length = 0 := by
+          have : summary.total.val = 0 := by scalar_tac
+          omega
+        have hnil : SomeIp.tableFaults (absField field) specRows = [] :=
+          List.eq_nil_of_length_eq_zero htot0
+        have hconf : SomeIp.conflict (absField field) specRows = none := by
+          simp [SomeIp.conflict, hnil]
+        refine ⟨by omega, hconf, trivial, ⟨hout_le, by simpa [hpref] using hconf⟩, ?_⟩
+        simpa [absTable_rows] using hpref
+  · exact ⟨Nat.zero_le _, Nat.le_refl _, hout0_le,
+      by simp [List.eraseDups, List.eraseDupsBy, List.eraseDupsBy.loop],
       by simpa [List.eraseDups, List.eraseDupsBy, List.eraseDupsBy.loop] using hbase⟩
 
 /-- `table::IdentifierTable::try_from_parts` refines `SomeIp.Table.rows` and `SomeIp.conflict`:
-    builds the exact merged row list, checks capacity `≤ N`, reports the exact first conflict and
-    exact unclipped `u128` fault total if any fault exists, and guarantees `TableWf` on `Ok`. -/
+    checks `exceptions.len() > N` up front without pre-cap `O(D^2)` scanning, builds the exact
+    merged row list within capacity `N`, reports exact first conflict and exact unclipped `u128`
+    fault total if any fault exists, and guarantees `TableWf` on `Ok`. -/
 theorem try_from_parts_refines (N : Usize) (field : ids.IdentifierField)
     (direct : Slice U16) (exceptions : Slice (U16 × U16)) :
     ∃ r, table.IdentifierTable.impl.try_from_parts N field direct exceptions = ok r ∧
@@ -1061,7 +1162,8 @@ theorem try_from_parts_refines (N : Usize) (field : ids.IdentifierField)
           error.TableError.casesOn (motive := fun _ => Prop) e
             (fun f needed cap =>
               f = field ∧ cap = N ∧ specTbl.rows.length > N.val ∧
-              needed.val = min Usize.max specTbl.rows.length)
+              needed.val = if exceptions.length > N.val then exceptions.length
+                           else min Usize.max (N.val + 1))
             (fun f first total_faults =>
               f = field ∧ specTbl.rows.length ≤ N.val ∧
               SomeIp.conflict (absField field) specTbl.rows = some (absFault first) ∧
@@ -1070,104 +1172,39 @@ theorem try_from_parts_refines (N : Usize) (field : ids.IdentifierField)
     { field := absField field
       direct := direct.val.map (·.val)
       exceptions := exceptions.val.map (fun p => (p.1.val, p.2.val)) }
-  have hspec_len : ({ field := absField field
-                      direct := direct.val.map (·.val)
-                      exceptions := exceptions.val.map (fun p => (p.1.val, p.2.val)) } : SomeIp.Table).rows.length =
+  have hspec_len : specTbl.rows.length =
       exceptions.length + (direct.val.map (·.val)).eraseDups.length := by
-    simp [SomeIp.Table.rows, Slice.length]
+    simp [specTbl, SomeIp.Table.rows, Slice.length]
   unfold table.IdentifierTable.impl.try_from_parts
-  obtain ⟨ud, hud_ok, hud⟩ := ok_of_spec (count_unique_direct_spec direct)
-  rw [hud_ok]; simp only [bind_ok, lift]
-  have hchk := Usize.checked_add_bv_spec (Slice.len exceptions) ud
-  have hexlen : (Slice.len exceptions).val = exceptions.length := rfl
-  cases hadd : Usize.checked_add (Slice.len exceptions) ud with
-  | none =>
-    rw [hadd] at hchk
-    have hov : exceptions.length + ud.val > Usize.max := by rw [hexlen] at hchk; omega
-    have hN : N.val ≤ Usize.max := by scalar_tac
-    refine ⟨_, rfl, rfl, rfl, by omega, ?_⟩
-    rw [usize_sadd_val, hexlen, hud, hspec_len]
-  | some total =>
-    rw [hadd] at hchk
-    have htot : total.val = exceptions.length + ud.val := by rw [hexlen] at hchk; omega
-    by_cases hgt : total > N
-    · simp only [hgt, ↓reduceIte]
-      have : total.val > N.val := by scalar_tac
-      have hmax : total.val ≤ Usize.max := by scalar_tac
-      exact ⟨_, rfl, rfl, rfl, by omega, by omega⟩
-    · have hfit : exceptions.length + (direct.val.map (·.val)).eraseDups.length ≤ N.val := by
-        have : total.val ≤ N.val := by scalar_tac
-        omega
-      simp only [hgt, ↓reduceIte]
-      obtain ⟨⟨rows1, out_idx⟩, hl0_ok, hout0, hbase⟩ :=
-        ok_of_spec (try_from_parts_loop0_spec exceptions (Array.repeat N table.IdentifierRow.impl.ZERO) (by omega))
-      dsimp only at hout0 hbase
-      rw [hl0_ok]; simp only [bind_ok, uncurry]
-      obtain ⟨⟨rows2, out_idx1⟩, hl1_ok, hout1, hrows2⟩ :=
-        ok_of_spec (try_from_parts_loop1_spec direct rows1 out_idx
-          (exceptions.val.map (fun p => (p.1.val, p.2.val))) (by simp [Slice.length, hout0])
-          (by rw [hout0]; exact hbase) (by omega))
-      dsimp only at hout1 hrows2
-      rw [hl1_ok]; simp only [bind_ok, uncurry]
-      obtain ⟨⟨summary, s2⟩, hcf_ok, hs2_len, hw_le, hw_eq, ht_eq, hbf⟩ :=
-        ok_of_spec (collect_table_faults_prefix_spec field (Array.to_slice rows2) out_idx1
-          (Array.to_slice_mut (Array.repeat 1#usize { first := table.IdentifierRow.impl.ZERO, second := none })).1)
-      rw [hcf_ok]; simp only [bind_ok, uncurry]
-      have hout1_le : out_idx1.val ≤ (Array.to_slice rows2).length := by
-        simp [Array.to_slice, Slice.length, rows2.property]; omega
-      have hmin_eq : min out_idx1.val (Array.to_slice rows2).length = out_idx1.val :=
-        Nat.min_eq_left hout1_le
-      have hrows_eq : ((Array.to_slice rows2).val.take (min out_idx1.val (Array.to_slice rows2).length)).map absRow =
-          specTbl.rows := by
-        rw [hmin_eq]
-        simpa [Array.to_slice, specTbl, SomeIp.Table.rows] using hrows2
-      rw [hrows_eq] at hw_eq ht_eq hbf
-      have hs2_len1 : s2.length = 1 := by
-        simpa [Array.to_slice_mut, Array.to_slice, Slice.length, Array.repeat] using hs2_len
-      by_cases hfaults : summary.total > 0#u128
-      · simp only [hfaults, ↓reduceIte]
-        obtain ⟨first_fault, hff_ok, hff⟩ :=
-          ok_of_spec (read_fault_or_zero_spec
-            (Array.to_slice ((Array.to_slice_mut
-              (Array.repeat 1#usize { first := table.IdentifierRow.impl.ZERO, second := none })).2 s2)) 0#usize)
-        rw [hff_ok]; simp only [bind_ok]
-        have htot_pos : 0 < (SomeIp.tableFaults (absField field) specTbl.rows).length := by
-          have : summary.total.val > 0 := by scalar_tac
-          omega
-        have hwr1 : summary.written.val = 1 := by omega
-        have h0_lt : (0#usize).val < (Array.to_slice ((Array.to_slice_mut
-            (Array.repeat 1#usize { first := table.IdentifierRow.impl.ZERO, second := none })).2 s2)).length := by
-          simp [Array.to_slice, Slice.length, Array.to_slice_mut, hs2_len1]
-        rw [dite_eq_left h0_lt] at hff
-        have hs2_val : s2.val.length = 1 := hs2_len1
-        have hff_eq : first_fault = s2.val[0]'(by omega) := by
-          simpa [Array.to_slice, Array.to_slice_mut, Array.from_slice, hs2_val] using hff
-        cases hfl : SomeIp.tableFaults (absField field) specTbl.rows with
-        | nil => rw [hfl] at htot_pos; simp at htot_pos
-        | cons f0 fs =>
-          rw [hfl, hwr1, hs2_len1] at hbf
-          have heq0 := congrArg (fun l => l[0]?) hbf
-          simp only [List.getElem?_map, List.getElem?_take_of_lt (by decide : 0 < 1),
-            List.getElem?_eq_getElem (by omega : 0 < s2.val.length),
-            List.take_succ_cons, List.take_zero, List.getElem?_cons_zero,
-            Option.map_some, Option.some.injEq] at heq0
-          refine ⟨_, rfl, rfl, by omega, ?_, ?_⟩
-          · unfold SomeIp.conflict
-            rw [hfl, List.head?_cons, hff_eq, heq0]
-          · simpa [hfl] using ht_eq
-      · simp only [hfaults, ↓reduceIte]
-        have htot0 : (SomeIp.tableFaults (absField field) specTbl.rows).length = 0 := by
-          have : summary.total.val = 0 := by scalar_tac
-          omega
-        have hnil : SomeIp.tableFaults (absField field) specTbl.rows = [] :=
-          List.eq_nil_of_length_eq_zero htot0
-        have hconf : SomeIp.conflict (absField field) specTbl.rows = none := by
-          simp [SomeIp.conflict, hnil]
-        have htake_eq : (rows2.val.take out_idx1.val).map absRow = specTbl.rows := by
-          simpa [specTbl, SomeIp.Table.rows] using hrows2
-        have hout1_le_N : out_idx1.val ≤ N.val := by omega
-        refine ⟨_, rfl, by omega, hconf, rfl, ⟨hout1_le_N, by simpa [htake_eq] using hconf⟩, ?_⟩
-        simpa [absTable_rows] using htake_eq
+  by_cases hgt : Slice.len exceptions > N
+  · have hgtv : exceptions.length > N.val := by scalar_tac
+    simp only [hgt, ↓reduceIte]
+    refine ⟨_, rfl, rfl, rfl, ?_, by simp [hgtv]⟩
+    change specTbl.rows.length > N.val
+    rw [hspec_len]
+    omega
+  · have hfit_ex : exceptions.length ≤ N.val := by scalar_tac
+    have hnot_gt : ¬ (exceptions.length > N.val) := by omega
+    simp only [hgt, ↓reduceIte]
+    obtain ⟨⟨rows1, out_idx⟩, hl0_ok, hout0, hbase⟩ :=
+      ok_of_spec (try_from_parts_loop0_spec exceptions (Array.repeat N table.IdentifierRow.impl.ZERO) hfit_ex)
+    dsimp only at hout0 hbase
+    rw [hl0_ok]; simp only [bind_ok, uncurry]
+    obtain ⟨r, hr_ok, hr_spec⟩ :=
+      ok_of_spec (try_from_parts_loop1_spec field direct rows1 out_idx
+        (exceptions.val.map (fun p => (p.1.val, p.2.val))) (by omega)
+        (by simp [Slice.length, hout0]) (by rw [hout0]; exact hbase))
+    rw [hr_ok]
+    refine ⟨r, rfl, ?_⟩
+    cases r with
+    | Ok tbl => exact hr_spec
+    | Err e =>
+      cases e with
+      | CapacityExceeded f needed cap =>
+        obtain ⟨hf, hcap, hlen_gt, hneed⟩ := hr_spec
+        exact ⟨hf, hcap, hlen_gt, by simp [hnot_gt, hneed]⟩
+      | Conflict f first total_faults =>
+        exact hr_spec
 
 /-- Every row in a conflict-free row list satisfies both `sourceDomain` and `wireDomain`. -/
 theorem tableFaults_nil_mem (f : SomeIp.Field) (rows : List (Nat × Nat))
@@ -1428,7 +1465,7 @@ theorem table_with_direct_refines {N : Usize} (t : table.IdentifierTable N) (val
         exact faults_append_bad _ _ _ hclean_old hlu (by intro ⟨_, hw⟩; rw [← hbw_eq] at hw; cases hw)
       | true =>
         simp only [↓reduceIte]
-        obtain ⟨oi, hoi_ok, hoi_eq⟩ := table_from_wire_refines t value hwf
+        obtain ⟨oi, hoi_ok, hoi_eq⟩ := table_to_source_refines t value hwf
         rw [hoi_ok]; simp only [bind_ok]
         have hinv_eq : SomeIp.translate (absTable t) true value.val =
             ((absTable t).exceptions.map Prod.swap).lookup value.val := by
@@ -1520,5 +1557,170 @@ theorem table_with_direct_refines {N : Usize} (t : table.IdentifierTable N) (val
                 unfold SomeIp.translate
                 rw [absTable_rows, htake_new, ← hrows_spec]
                 simp [deployedTable, absTable]
+
+/-- `table::IdentifierRow::eq` (and its `PartialEq` dictionary) matches exact `(source, wire)` pair equality in `SomeIp.Table`. -/
+theorem identifier_row_eq_refines (a b : table.IdentifierRow) :
+    ∃ r, table.IdentifierRow.Insts.CoreCmpPartialEqIdentifierRow.eq a b = ok r ∧
+      core.cmp.PartialEq.eq table.IdentifierRow.Insts.CoreCmpPartialEqIdentifierRow a b = ok r ∧
+      r = (absRow a == absRow b) := by
+  have hmain : ∃ r, table.IdentifierRow.Insts.CoreCmpPartialEqIdentifierRow.eq a b = ok r ∧
+      r = (absRow a == absRow b) := by
+    unfold table.IdentifierRow.Insts.CoreCmpPartialEqIdentifierRow.eq
+    by_cases hs : a.source = b.source
+    · have hsv : a.source.val = b.source.val := congrArg (·.val) hs
+      simp only [hs, ↓reduceIte]
+      by_cases hw : a.wire = b.wire
+      · have hwv : a.wire.val = b.wire.val := congrArg (·.val) hw
+        exact ⟨true, by simp [hw], by simp [absRow, hsv, hwv]⟩
+      · have hwv : a.wire.val ≠ b.wire.val := fun h => hw (UScalar.eq_of_val_eq h)
+        exact ⟨false, by simp [hw], by simp [absRow, hsv, hwv]⟩
+    · have hsv : a.source.val ≠ b.source.val := fun h => hs (UScalar.eq_of_val_eq h)
+      exact ⟨false, by simp [hs], by simp [absRow, hsv]⟩
+  obtain ⟨r, hr, hspec⟩ := hmain
+  exact ⟨r, hr, hr, hspec⟩
+
+/-- `table::IdentifierTable::len` returns the exact active row count of `absTable t`. -/
+theorem table_len_refines {N : Usize} (t : table.IdentifierTable N) (hwf : TableWf t) :
+    ∃ l, table.IdentifierTable.impl.len t = ok l ∧
+      l.val = (absTable t).rows.length := by
+  refine ⟨t.len, rfl, ?_⟩
+  rw [absTable_rows, List.length_map, List.length_take, t.rows.property, Nat.min_eq_left hwf.1]
+
+/-- `table::IdentifierTable::is_empty` returns true iff `(absTable t).rows` is empty. -/
+theorem table_is_empty_refines {N : Usize} (t : table.IdentifierTable N) (hwf : TableWf t) :
+    ∃ b, table.IdentifierTable.impl.is_empty t = ok b ∧
+      b = (absTable t).rows.isEmpty := by
+  refine ⟨decide (t.len = 0#usize), rfl, ?_⟩
+  have hlen : (absTable t).rows.length = t.len.val := by
+    rw [absTable_rows, List.length_map, List.length_take, t.rows.property, Nat.min_eq_left hwf.1]
+  by_cases h0 : t.len.val = 0
+  · have heq : t.len = 0#usize := UScalar.eq_of_val_eq h0
+    have hnil : (absTable t).rows = [] := List.eq_nil_of_length_eq_zero (by omega)
+    simp [heq, hnil]
+  · have hne : t.len ≠ 0#usize := fun h => h0 (congrArg (·.val) h)
+    cases hrows : (absTable t).rows with
+    | nil => rw [hrows] at hlen; simp at hlen; exact absurd hlen h0
+    | cons _ _ => simp [hne]
+
+/-- `table::IdentifierTable::field` returns the exact field discriminant of `absTable t`. -/
+theorem table_field_refines {N : Usize} (t : table.IdentifierTable N) :
+    ∃ f, table.IdentifierTable.impl.field t = ok f ∧
+      absField f = (absTable t).field := by
+  exact ⟨t.field, rfl, rfl⟩
+
+private theorem table_eq_loop_spec (lhs rhs : Slice table.IdentifierRow)
+    (hlen : lhs.length = rhs.length) (idx : Usize) (hidx : idx.val ≤ lhs.length) :
+    table.IdentifierTable.Insts.CoreCmpPartialEqIdentifierTable.eq_loop lhs rhs idx ⦃ b =>
+      b = ((lhs.val.drop idx.val).map absRow == (rhs.val.drop idx.val).map absRow) ⦄ := by
+  unfold table.IdentifierTable.Insts.CoreCmpPartialEqIdentifierTable.eq_loop
+  let inv : Usize → Prop := fun k =>
+    k.val ≤ lhs.length ∧
+    ((lhs.val.drop k.val).map absRow == (rhs.val.drop k.val).map absRow) =
+      ((lhs.val.drop idx.val).map absRow == (rhs.val.drop idx.val).map absRow)
+  apply loop.spec_decr_nat
+    (measure := fun k => lhs.length - k.val)
+    (inv := inv)
+    (post := fun b =>
+      b = ((lhs.val.drop idx.val).map absRow == (rhs.val.drop idx.val).map absRow))
+    (body := fun k =>
+      table.IdentifierTable.Insts.CoreCmpPartialEqIdentifierTable.eq_loop.body lhs rhs k)
+    (x := idx)
+  · intro k ⟨hk_le, hk_eq⟩
+    unfold table.IdentifierTable.Insts.CoreCmpPartialEqIdentifierTable.eq_loop.body
+    by_cases hlt : k < Slice.len lhs
+    · have hltv : k.val < lhs.length := by scalar_tac
+      have hlt_r : k.val < rhs.length := by omega
+      have hmax := slice_len_le_max lhs
+      have hnext : (core.num.Usize.wrapping_add k 1#usize).val = k.val + 1 := by
+        apply usize_wadd; scalar_tac
+      simp only [hlt, ↓reduceIte]
+      obtain ⟨r1, hr1_ok, hr1⟩ := ok_of_spec (read_row_or_zero_spec lhs k)
+      obtain ⟨r2, hr2_ok, hr2⟩ := ok_of_spec (read_row_or_zero_spec rhs k)
+      rw [hr1_ok]; simp only [bind_ok]
+      rw [hr2_ok]; simp only [bind_ok]
+      rw [dite_eq_left hltv] at hr1
+      rw [dite_eq_left hlt_r] at hr2
+      obtain ⟨beq, hbeq_ok, _, hbeq⟩ := identifier_row_eq_refines r1 r2
+      rw [hbeq_ok]; simp only [bind_ok]
+      have hl_cons : (lhs.val.drop k.val).map absRow =
+          absRow r1 :: (lhs.val.drop (k.val + 1)).map absRow := by
+        rw [hr1, List.drop_eq_getElem_cons hltv, List.map_cons]
+      have hr_cons : (rhs.val.drop k.val).map absRow =
+          absRow r2 :: (rhs.val.drop (k.val + 1)).map absRow := by
+        rw [hr2, List.drop_eq_getElem_cons hlt_r, List.map_cons]
+      cases beq with
+      | true =>
+        simp only [↓reduceIte, lift, bind_ok, WP.spec_ok]
+        refine ⟨⟨by omega, ?_⟩, by omega⟩
+        rw [hnext, ← hk_eq, hl_cons, hr_cons]
+        have hreq : absRow r1 = absRow r2 := beq_iff_eq.mp hbeq.symm
+        simp [hreq]
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
+        rw [← hk_eq, hl_cons, hr_cons]
+        have hrne : absRow r1 ≠ absRow r2 := beq_eq_false_iff_ne.mp hbeq.symm
+        simp [hrne]
+    · have heq : k.val = lhs.length := by scalar_tac
+      simp only [hlt, ↓reduceIte, WP.spec_ok]
+      rw [← hk_eq]
+      have hlnil : lhs.val.drop k.val = [] := List.drop_eq_nil_of_le (by simp [Slice.length] at *; omega)
+      have hrnil : rhs.val.drop k.val = [] := List.drop_eq_nil_of_le (by simp [Slice.length] at *; omega)
+      simp [hlnil, hrnil]
+  · exact ⟨hidx, rfl⟩
+
+/-- `table::IdentifierTable::eq` (and its `PartialEq` dictionary) compares only the semantic field
+    and active row list (`absTable`), ignoring unused capacity slots `[len..N]`. -/
+theorem table_eq_refines {N : Usize} (a b : table.IdentifierTable N)
+    (ha : TableWf a) (hb : TableWf b) :
+    ∃ r, table.IdentifierTable.Insts.CoreCmpPartialEqIdentifierTable.eq a b = ok r ∧
+      core.cmp.PartialEq.eq (table.IdentifierTable.Insts.CoreCmpPartialEqIdentifierTable N) a b = ok r ∧
+      r = ((absTable a).field == (absTable b).field && (absTable a).rows == (absTable b).rows) := by
+  have hmain : ∃ r, table.IdentifierTable.Insts.CoreCmpPartialEqIdentifierTable.eq a b = ok r ∧
+      r = ((absTable a).field == (absTable b).field && (absTable a).rows == (absTable b).rows) := by
+    unfold table.IdentifierTable.Insts.CoreCmpPartialEqIdentifierTable.eq
+    obtain ⟨bf, hbf_ok, _, hbf⟩ := identifier_field_eq_refines a.field b.field
+    rw [hbf_ok]; simp only [bind_ok]
+    cases bf with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      exact ⟨false, rfl, by simp [absTable, hbf.symm]⟩
+    | true =>
+      simp only [↓reduceIte]
+      have hfeq : (absTable a).field = (absTable b).field := beq_iff_eq.mp hbf.symm
+      by_cases hlen_ne : (a.len != b.len) = true
+      · simp only [hlen_ne, ↓reduceIte]
+        have hne : a.len.val ≠ b.len.val := by simpa using hlen_ne
+        have hrow_ne : (absTable a).rows ≠ (absTable b).rows := by
+          intro hrows
+          have hl := congrArg List.length hrows
+          rw [absTable_rows, absTable_rows, List.length_map, List.length_map,
+            List.length_take, List.length_take, a.rows.property, b.rows.property,
+            Nat.min_eq_left ha.1, Nat.min_eq_left hb.1] at hl
+          exact hne hl
+        exact ⟨false, rfl, by simp [hfeq, hrow_ne]⟩
+      · have hlen_eq : a.len.val = b.len.val := by simpa using hlen_ne
+        simp only [hlen_ne, Bool.false_eq_true, ↓reduceIte]
+        obtain ⟨lhs, hlhs_ok, hlhs⟩ := ok_of_spec (table_rows_spec a)
+        obtain ⟨rhs, hrhs_ok, hrhs⟩ := ok_of_spec (table_rows_spec b)
+        rw [hlhs_ok]; simp only [bind_ok]
+        rw [hrhs_ok]; simp only [bind_ok]
+        rw [ite_eq_left ha.1] at hlhs
+        rw [ite_eq_left hb.1] at hrhs
+        have hlr_len : lhs.length = rhs.length := by
+          simp [Slice.length, hlhs, hrhs, a.rows.property, b.rows.property,
+            Nat.min_eq_left hb.1, hlen_eq]
+        have hnot_ne : ¬ ((Slice.len lhs != Slice.len rhs) = true) := by
+          simp only [bne_iff_ne, ne_eq, not_not]
+          apply UScalar.eq_of_val_eq
+          exact hlr_len
+        rw [ite_eq_right hnot_ne]
+        obtain ⟨res, hres_ok, hres⟩ :=
+          ok_of_spec (table_eq_loop_spec lhs rhs hlr_len 0#usize (Nat.zero_le _))
+        rw [hres_ok]
+        refine ⟨res, rfl, ?_⟩
+        rw [hres, show (0#usize).val = 0 by rfl, List.drop_zero, List.drop_zero, hlhs, hrhs]
+        simp [hfeq, absTable_rows]
+  obtain ⟨r, hr, hspec⟩ := hmain
+  exact ⟨r, hr, hr, hspec⟩
 
 end UpTransportSomeipCoreProofs

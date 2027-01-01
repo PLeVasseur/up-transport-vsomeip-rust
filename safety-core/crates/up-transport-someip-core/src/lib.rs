@@ -17,8 +17,11 @@
 //! * Exact directional TCP magic cookie recognition ([`CLIENT_MAGIC_COOKIE`],
 //!   [`SERVER_MAGIC_COOKIE`], [`is_magic_cookie`]).
 //!
-//! Outside `--cfg charon`, all public types implement `Debug`, `PartialEq`, and
-//! `Eq`; all errors implement `Display`, `core::error::Error`, and `refusal_code()`.
+//! All error types expose `refusal_code()` and `From` conversions into
+//! [`SomeIpError`], and [`IdentifierTable`] implements `PartialEq`/`Eq`
+//! unconditionally (including under `--cfg charon`). Outside `--cfg charon`,
+//! all public types implement `Debug`, `PartialEq`, and `Eq`, and all errors
+//! implement `Display` and `core::error::Error`.
 //! [`SomeIpMessage`] redacts payload bytes in `Debug`, printing only the body length.
 //!
 //! # Quickstart

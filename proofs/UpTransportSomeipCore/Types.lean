@@ -22,7 +22,7 @@ set_option maxRecDepth 2048
 namespace UpTransportSomeipCore
 
 /-- [up_core::hex::HexError]
-    Source: '/cargo/vendor/up-core/src/hex.rs', lines 32:0-32:17
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/hex.rs', lines 41:0-41:17
     Name pattern: [up_core::hex::HexError]
     Visibility: public -/
 @[discriminant isize, rust_type "up_core::hex::HexError"]
@@ -32,8 +32,40 @@ inductive up_core.hex.HexError where
 | NibbleOutOfRange : up_core.hex.HexError
 | OutputTooSmall : up_core.hex.HexError
 
+/-- [up_core::status::UCode]
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/status.rs', lines 122:0-122:14
+    Name pattern: [up_core::status::UCode]
+    Visibility: public -/
+@[discriminant isize, rust_type "up_core::status::UCode"]
+inductive up_core.status.UCode where
+| Ok : up_core.status.UCode
+| Cancelled : up_core.status.UCode
+| Unknown : up_core.status.UCode
+| InvalidArgument : up_core.status.UCode
+| DeadlineExceeded : up_core.status.UCode
+| NotFound : up_core.status.UCode
+| AlreadyExists : up_core.status.UCode
+| PermissionDenied : up_core.status.UCode
+| ResourceExhausted : up_core.status.UCode
+| FailedPrecondition : up_core.status.UCode
+| Aborted : up_core.status.UCode
+| OutOfRange : up_core.status.UCode
+| Unimplemented : up_core.status.UCode
+| Internal : up_core.status.UCode
+| Unavailable : up_core.status.UCode
+| DataLoss : up_core.status.UCode
+| Unauthenticated : up_core.status.UCode
+
+/-- [up_core::status::RefusalCode]
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/status.rs', lines 688:0-688:22
+    Name pattern: [up_core::status::RefusalCode]
+    Visibility: public -/
+@[rust_type "up_core::status::RefusalCode"]
+structure up_core.status.RefusalCode where
+  refused_code : up_core.status.UCode
+
 /-- [up_core::uri::AuthorityName]
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 98:0-98:24
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 112:0-112:24
     Name pattern: [up_core::uri::AuthorityName]
     Visibility: public -/
 @[rust_type "up_core::uri::AuthorityName"]
@@ -42,7 +74,7 @@ structure up_core.uri.AuthorityName where
   byte_len : Std.U8
 
 /-- [up_core::uri::UUriError]
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 67:0-67:18
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 76:0-76:18
     Name pattern: [up_core::uri::UUriError]
     Visibility: public -/
 @[discriminant isize, rust_type "up_core::uri::UUriError"]
@@ -56,7 +88,7 @@ inductive up_core.uri.UUriError where
 | TextTooLong : up_core.uri.UUriError
 
 /-- [up_core::uri::EntityId]
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 108:0-108:19
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 122:0-122:19
     Name pattern: [up_core::uri::EntityId]
     Visibility: public -/
 @[rust_type "up_core::uri::EntityId"]
@@ -64,7 +96,7 @@ structure up_core.uri.EntityId where
   packed : Std.U32
 
 /-- [up_core::uri::UUri]
-    Source: '/cargo/vendor/up-core/src/uri/mod.rs', lines 125:0-125:15
+    Source: '/cargo/git/checkouts/up-rust-b8c7e7bac977c57e/f6e85c3/safety-core/crates/up-core/src/uri/mod.rs', lines 145:0-145:15
     Name pattern: [up_core::uri::UUri]
     Visibility: public -/
 @[rust_type "up_core::uri::UUri"]
@@ -104,7 +136,7 @@ structure ids.UnitContext where
   direction : ids.Direction
 
 /-- [up_transport_someip_core::header::SomeIpHeader]
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 30:0-49:1
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 26:0-45:1
     Visibility: public -/
 structure header.SomeIpHeader where
   service_id : Std.U16
@@ -118,7 +150,7 @@ structure header.SomeIpHeader where
   return_code : Std.U8
 
 /-- [up_transport_someip_core::header::SomeIpMessage]
-    Source: 'crates/up-transport-someip-core/src/header.rs', lines 262:0-265:1
+    Source: 'crates/up-transport-someip-core/src/header.rs', lines 258:0-261:1
     Visibility: public -/
 structure header.SomeIpMessage where
   header : header.SomeIpHeader
@@ -150,7 +182,7 @@ inductive ids.IdentifierField where
 | Event : ids.IdentifierField
 
 /-- [up_transport_someip_core::error::TableError]
-    Source: 'crates/up-transport-someip-core/src/error.rs', lines 41:0-60:1
+    Source: 'crates/up-transport-someip-core/src/error.rs', lines 15:0-34:1
     Visibility: public -/
 @[discriminant isize]
 inductive error.TableError where
@@ -166,7 +198,7 @@ inductive error.TableError where
   error.TableError
 
 /-- [up_transport_someip_core::error::MappingError]
-    Source: 'crates/up-transport-someip-core/src/error.rs', lines 92:0-129:1
+    Source: 'crates/up-transport-someip-core/src/error.rs', lines 65:0-102:1
     Visibility: public -/
 @[discriminant isize]
 inductive error.MappingError where
@@ -189,14 +221,18 @@ inductive ids.ResourceKind where
 | Event : ids.ResourceKind
 
 /-- [up_transport_someip_core::error::CodecError]
-    Source: 'crates/up-transport-someip-core/src/error.rs', lines 189:0-226:1
+    Source: 'crates/up-transport-someip-core/src/error.rs', lines 169:0-214:1
     Visibility: public -/
 @[discriminant isize]
 inductive error.CodecError where
 | InputTooShort : Std.Usize → Std.Usize → error.CodecError
 | OutputTooSmall : Std.Usize → error.CodecError
 | PayloadLengthOverflow : error.CodecError
+| InvalidLengthField : Std.U32 → error.CodecError
 | LengthFieldMismatch : Std.U32 → Std.U32 → error.CodecError
+| InvalidProtocolVersion : Std.U8 → error.CodecError
+| InvalidInterfaceVersion : Std.U8 → error.CodecError
+| InvalidMessageType : Std.U8 → error.CodecError
 | RouteKindMismatch :
   ids.ResourceKind →
   ids.ResourceKind →
@@ -206,7 +242,7 @@ inductive error.CodecError where
 | ZeroErrorReturnCode : error.CodecError
 
 /-- [up_transport_someip_core::error::SomeIpError]
-    Source: 'crates/up-transport-someip-core/src/error.rs', lines 271:0-280:1
+    Source: 'crates/up-transport-someip-core/src/error.rs', lines 268:0-277:1
     Visibility: public -/
 @[discriminant isize]
 inductive error.SomeIpError where
@@ -234,7 +270,7 @@ structure ids.ServiceId where
   raw : Std.U16
 
 /-- [up_transport_someip_core::mapping::RouteKey]
-    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 129:0-133:1
+    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 130:0-134:1
     Visibility: public -/
 structure mapping.RouteKey where
   service : ids.ServiceId
@@ -291,7 +327,7 @@ structure mapping.ServiceImage where
   resource : ids.ResourceId
 
 /-- [up_transport_someip_core::table::IdentifierTable]
-    Source: 'crates/up-transport-someip-core/src/table.rs', lines 235:0-239:1
+    Source: 'crates/up-transport-someip-core/src/table.rs', lines 222:0-226:1
     Visibility: public -/
 structure table.IdentifierTable (N : Std.Usize) where
   field : ids.IdentifierField
@@ -299,7 +335,7 @@ structure table.IdentifierTable (N : Std.Usize) where
   len : Std.Usize
 
 /-- [up_transport_someip_core::mapping::UriMapping]
-    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 308:0-314:1
+    Source: 'crates/up-transport-someip-core/src/mapping.rs', lines 310:0-316:1
     Visibility: public -/
 structure mapping.UriMapping (N : Std.Usize) where
   service : Option (table.IdentifierTable N)
