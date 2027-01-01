@@ -26,3 +26,8 @@ globs = ["UpTransportSomeipCoreProofs.+"]
 
 [[lean_lib]]
 name = "UpTransportSomeipCoreAllProofs"
+
+[[lean_exe]]
+name = "up-transport-someip-drt"
+srcDir = "drt"
+root = "Drt"
