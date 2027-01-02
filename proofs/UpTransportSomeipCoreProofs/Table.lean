@@ -737,13 +737,6 @@ private theorem eraseDups_append_singleton (xs : List Nat) (x : Nat) :
     (xs ++ [x]).eraseDups = if x ∈ xs then xs.eraseDups else xs.eraseDups ++ [x] := by
   simpa [List.eraseDups, List.eraseDupsBy] using eraseDupsBy_loop_append_singleton xs [] x
 
-private theorem eraseDups_length_le (xs : List Nat) : xs.eraseDups.length ≤ xs.length := by
-  induction xs using List.reverseRecOn with
-  | nil => simp [List.eraseDups, List.eraseDupsBy, List.eraseDupsBy.loop]
-  | append_singleton xs x ih =>
-    rw [eraseDups_append_singleton]
-    split <;> simp <;> omega
-
 private theorem mem_eraseDups_iff (xs : List Nat) (x : Nat) :
     x ∈ xs.eraseDups ↔ x ∈ xs := by
   induction xs using List.reverseRecOn with
