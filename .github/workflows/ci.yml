@@ -37,10 +37,11 @@ env:
 
 jobs:
   rust:
-    uses: PLeVasseur/up-verify-harness/.github/workflows/rust-stock.yml@928187292f01803129c4ef2b6c68793f95058568
+    uses: PLeVasseur/up-verify-harness/.github/workflows/rust-stock.yml@1616e4cbfdfaaa9a6a874bb285ac973c78312bd6
     with:
       manifest-path: "safety-core/Cargo.toml"
-      toolchain: "1.88.0"
+      toolchain: "1.100.1"
+      msrv-toolchain: "1.89.0"
       all-features: false
       run-doc: true
       deny-config: "deny.toml"
@@ -52,7 +53,7 @@ jobs:
       elf-qemu: true
       elf-stack-budget: "4096"
       tools-repo: "PLeVasseur/up-verify-harness"
-      tools-ref: "928187292f01803129c4ef2b6c68793f95058568"
+      tools-ref: "1616e4cbfdfaaa9a6a874bb285ac973c78312bd6"
 
   ui-tests:
     if: github.event_name != 'pull_request_target'
@@ -149,7 +150,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: "PLeVasseur/up-verify-harness"
-          ref: "928187292f01803129c4ef2b6c68793f95058568"
+          ref: "1616e4cbfdfaaa9a6a874bb285ac973c78312bd6"
           path: tools
           persist-credentials: false
 
@@ -171,7 +172,7 @@ jobs:
         with:
           path: ~/.local/share/nanoda-0.4.33
           key: >-
-            nanoda-0.4.33-${{ runner.os }}-${{ runner.arch }}-rustc-1.88.0-${{ env.NANODA_REF }}
+            nanoda-0.4.33-${{ runner.os }}-${{ runner.arch }}-rustc-1.100.1-${{ env.NANODA_REF }}
 
       - name: Install elan, Lean toolchains, and pinned Aeneas backend
         shell: bash
@@ -238,11 +239,11 @@ jobs:
             git -C "$tmp" fetch --depth 1 "https://github.com/${NANODA_REPO}.git" "$NANODA_REF"
             git -C "$tmp" checkout --quiet --detach FETCH_HEAD
             installed_toolchains="$(rustup toolchain list)"
-            if ! grep -Eq '^1\.88\.0($|-)' <<<"$installed_toolchains"; then
-              rustup toolchain install 1.88.0 --profile minimal
+            if ! grep -Eq '^1\.100\.1($|-)' <<<"$installed_toolchains"; then
+              rustup toolchain install 1.100.1 --profile minimal
             fi
             mkdir -p "$nanoda_dir"
-            cargo +1.88.0 build --release --locked --bin nanoda_bin \
+            cargo +1.100.1 build --release --locked --bin nanoda_bin \
               --manifest-path "$tmp/Cargo.toml"
             install -m 0755 "$tmp/target/release/nanoda_bin" "$nanoda_bin"
           fi
@@ -397,7 +398,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          rustup toolchain install 1.88.0 --profile minimal \
+          rustup toolchain install 1.100.1 --profile minimal \
             --component rustfmt --component clippy
 
           (
@@ -409,12 +410,12 @@ jobs:
 
           drt_manifest="repo/verification/diagnostics/drt/Cargo.toml"
           drt_bin="$(cd repo/proofs && pwd)/.lake/build/bin/up-transport-someip-drt"
-          cargo +1.88.0 fmt --manifest-path "$drt_manifest" --check
-          cargo +1.88.0 clippy --manifest-path "$drt_manifest" --locked --all-targets -- -D warnings
+          cargo +1.100.1 fmt --manifest-path "$drt_manifest" --check
+          cargo +1.100.1 clippy --manifest-path "$drt_manifest" --locked --all-targets -- -D warnings
           UP_TRANSPORT_SOMEIP_DRT_BIN="$drt_bin" UP_TRANSPORT_SOMEIP_DRT_REQUIRE=1 \
-            cargo +1.88.0 test --manifest-path "$drt_manifest" --locked -- \
+            cargo +1.100.1 test --manifest-path "$drt_manifest" --locked -- \
               --include-ignored --nocapture
-          cargo +1.88.0 run --manifest-path "$drt_manifest" --locked -- --oracle "$drt_bin"
+          cargo +1.100.1 run --manifest-path "$drt_manifest" --locked -- --oracle "$drt_bin"
 
       - name: Record mandatory disclosures
         if: always()

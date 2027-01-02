@@ -31,7 +31,7 @@ There is never a top-level `Cargo.toml` and never a `safety-bindings/` workspace
 
 | Path | Contents |
 |---|---|
-| `safety-core/` | Rust Edition 2021, MSRV 1.88 (`rust-toolchain.toml`), `#![no_std]`, `#![forbid(unsafe_code)]`, zero third-party dependencies, own `Cargo.lock`, workspace `clippy.toml`. Houses `up-transport-someip-core`. |
+| `safety-core/` | Rust Edition 2021, MSRV 1.89 (toolchain `1.100.1` in `rust-toolchain.toml`), `#![no_std]`, `#![forbid(unsafe_code)]`, zero third-party dependencies, own `Cargo.lock`, workspace `clippy.toml`. Houses `up-transport-someip-core`. |
 | `qm/` | (planned) Non-safety-critical Rust Edition 2024 `std` workspace with its own `Cargo.lock` and no formal extraction. QM denotes ISO 26262 Quality Management scope and makes no certification claim. |
 | `proofs/` | Lean 4 (`v4.36.0`) refinement proofs of the Charon/Aeneas extraction of `safety-core` against the live pinned `up-spec-lean4` `v0.12.1` (`SPEC_PIN.json` = `ef16835a8a83b422f54e35fefe436079d826e693`), plus the standalone `up-transport-someip-drt` Lean 4 DRT oracle (`proofs/drt/Drt.lean`, outside `UpTransportSomeipCoreAllProofs` and `defaultTargets`). |
 | `verification/` | Bare-metal ELF probe (`verification/elf/probe.rs`) and `QEMU_EMULATED_ONLY` smoke harness (`verification/elf/smoke.rs`) for 5-ISA `up-elf-check` (`<= 4096 B` stack budget), plus the standalone zero-third-party-dep Rust-vs-Lean DRT diagnostic lane (`verification/diagnostics/drt/`). |
@@ -48,6 +48,6 @@ Stock compiler and toolchain checks run in `.github/workflows/ci.yml`:
   `up-lean-check proofs --non-neutral`, `nanoda_bin` kernel replay with
   `unpermitted_axiom_hard_error: true`, `lake check --from-export ... --paranoid`,
   and the standalone Rust-vs-Lean DRT oracle (`lake --no-cache --wfail build
-  up-transport-someip-drt` + `UP_TRANSPORT_SOMEIP_DRT_REQUIRE=1 cargo +1.88.0 test
+  up-transport-someip-drt` + `UP_TRANSPORT_SOMEIP_DRT_REQUIRE=1 cargo +1.100.1 test
   --manifest-path verification/diagnostics/drt/Cargo.toml --locked -- --include-ignored`,
   660 deterministic vectors plus comparator and live-oracle negative controls).

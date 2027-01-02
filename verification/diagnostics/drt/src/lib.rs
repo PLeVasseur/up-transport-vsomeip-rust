@@ -2039,15 +2039,15 @@ fn build_mapping_cases(rng: &mut Rng) -> Result<Vec<DrtCase>, String> {
         };
         let pick_from_table = |f: IdentifierField, rng: &mut Rng| -> u16 {
             if let Some(t) = tables.iter().find(|t| t.field == f) {
-                if rng.range_u64(3) == 0 {
-                    if let Some(&(s, _)) = t.exceptions.first() {
-                        return s;
-                    }
+                if rng.range_u64(3) == 0
+                    && let Some(&(s, _)) = t.exceptions.first()
+                {
+                    return s;
                 }
-                if rng.range_u64(2) == 0 {
-                    if let Some(&d) = t.direct.first() {
-                        return d;
-                    }
+                if rng.range_u64(2) == 0
+                    && let Some(&d) = t.direct.first()
+                {
+                    return d;
                 }
             }
             if rng.range_u64(5) == 0 {
